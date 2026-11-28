@@ -5,7 +5,7 @@ from app.models import Categoria
 from app.services.catalogo_service import CatalogoService
 from app.utils.decorators import roles_required
 
-servicios_bp = Blueprint("servicios", __name__, url_prefix="/servicios")
+servicios_bp = Blueprint("servicios", __name__, url_prefix="/admin/servicios")
 
 
 def _audit_args():
@@ -13,6 +13,22 @@ def _audit_args():
         "actor_id": current_user.id,
         "ip": request.remote_addr,
         "user_agent": request.user_agent.string,
+    }
+
+
+def _serialize(servicio):
+    return {
+        "id": int(servicio.id),
+        "nombre": servicio.nombre,
+        "descripcion": servicio.descripcion or "",
+        "categoria_id": int(servicio.categoria_id),
+        "categoria": servicio.categoria.nombre,
+        "precio_referencial": (
+            str(servicio.precio_referencial)
+            if servicio.precio_referencial is not None else ""
+        ),
+        "activo": bool(servicio.activo),
+        "requiere_certificacion": bool(servicio.requiere_certificacion),
     }
 
 
@@ -35,7 +51,7 @@ def crear():
         )
         payload = _serialize(servicio)
         return jsonify({"ok": True, "message": "Servicio creado correctamente.",
-                        "servicio": payload, "data": {"servicio": payload}, "id": payload["id"]}), 201
+                        "servicio": payload}), 201
     except (ValueError, TypeError) as exc:
         return jsonify({"ok": False, "message": str(exc)}), 400
 
@@ -48,9 +64,8 @@ def actualizar(servicio_id):
             request.get_json(silent=True) or {},
             servicio_id=servicio_id, **_audit_args()
         )
-        payload = _serialize(servicio)
         return jsonify({"ok": True, "message": "Servicio actualizado.",
-                        "servicio": payload, "data": {"servicio": payload}, "id": payload["id"]})
+                        "servicio": _serialize(servicio)})
     except (ValueError, TypeError) as exc:
         return jsonify({"ok": False, "message": str(exc)}), 400
 
@@ -63,9 +78,8 @@ def cambiar_estado(servicio_id):
         servicio = CatalogoService.cambiar_estado_servicio(
             servicio_id, data.get("activo"), **_audit_args()
         )
-        payload = _serialize(servicio)
         return jsonify({"ok": True, "message": "Estado actualizado.",
-                        "servicio": payload, "data": {"servicio": payload}, "id": payload["id"]})
+                        "servicio": _serialize(servicio)})
     except ValueError as exc:
         return jsonify({"ok": False, "message": str(exc)}), 400
 
@@ -79,23 +93,9 @@ def opciones_categoria(categoria_id):
     return jsonify({
         "ok": True,
         "servicios": [
-            {"id": s.id, "nombre": s.nombre, "activo": s.activo}
+            {"id": s.id, "nombre": s.nombre, "activo": s.activo,
+             "requiere_certificacion": bool(s.requiere_certificacion)}
             for s in sorted(categoria.servicios, key=lambda x: x.nombre.lower())
             if s.activo
         ]
     })
-
-
-def _serialize(servicio):
-    return {
-        "id": int(servicio.id),
-        "nombre": servicio.nombre,
-        "descripcion": servicio.descripcion or "",
-        "categoria_id": int(servicio.categoria_id),
-        "categoria": servicio.categoria.nombre,
-        "precio_referencial": (
-            str(servicio.precio_referencial)
-            if servicio.precio_referencial is not None else ""
-        ),
-        "activo": bool(servicio.activo),
-    }

@@ -750,11 +750,71 @@ CREATE INDEX IF NOT EXISTS ix_certificaciones_estado_created
 CREATE INDEX IF NOT EXISTS ix_certificaciones_perfil
     ON certificaciones (perfil_id);
 
+--
+ALTER TABLE servicios
+    ADD COLUMN IF NOT EXISTS requiere_certificacion BOOLEAN NOT NULL DEFAULT FALSE;
+
+UPDATE servicios
+SET requiere_certificacion = FALSE
+WHERE requiere_certificacion IS NULL;
+
+ALTER TABLE demandas
+    ADD COLUMN IF NOT EXISTS servicio_id BIGINT,
+    ADD COLUMN IF NOT EXISTS direccion VARCHAR(250),
+    ADD COLUMN IF NOT EXISTS referencia VARCHAR(250),
+    ADD COLUMN IF NOT EXISTS latitud NUMERIC(10,7),
+    ADD COLUMN IF NOT EXISTS longitud NUMERIC(10,7);
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conrelid = 'demandas'::regclass
+          AND confrelid = 'servicios'::regclass
+          AND contype = 'f'
+          AND pg_get_constraintdef(oid) ILIKE '%(servicio_id)%'
+    ) THEN
+        ALTER TABLE demandas
+            ADD CONSTRAINT fk_demandas_servicio_id_servicios
+            FOREIGN KEY (servicio_id) REFERENCES servicios(id);
+    END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS ix_servicios_requiere_certificacion
+    ON servicios (requiere_certificacion);
+
+CREATE INDEX IF NOT EXISTS ix_demandas_servicio_id
+    ON demandas (servicio_id);
+
+
+--
+-- correctamente la ubicación de cada demanda.
+
+ALTER TABLE servicios
+    ADD COLUMN IF NOT EXISTS requiere_certificacion BOOLEAN NOT NULL DEFAULT FALSE;
+
+ALTER TABLE demandas
+    ADD COLUMN IF NOT EXISTS servicio_id BIGINT NULL REFERENCES servicios(id),
+    ADD COLUMN IF NOT EXISTS direccion VARCHAR(250),
+    ADD COLUMN IF NOT EXISTS referencia VARCHAR(250),
+    ADD COLUMN IF NOT EXISTS latitud NUMERIC(10,7),
+    ADD COLUMN IF NOT EXISTS longitud NUMERIC(10,7);
+
+CREATE INDEX IF NOT EXISTS ix_demandas_cliente_created
+    ON demandas(cliente_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS ix_demandas_servicio
+    ON demandas(servicio_id);
+CREATE INDEX IF NOT EXISTS ix_matches_demanda_score
+    ON matches(demanda_id, score DESC);
+
+
 
 select * from usuarios;
 select * from perfil_profesional;
 select * from perfil_categorias;
 select * from servicios;
+select * from demandas;
 select * from categorias;
 select * from certificaciones;
 select * from auditoria;

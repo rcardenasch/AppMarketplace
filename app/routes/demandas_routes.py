@@ -5,7 +5,7 @@ from flask_login import current_user, login_required
 from pydantic import BaseModel, Field, ValidationError
 
 from app.extensions.database import db
-from app.models import Categoria, Demanda, Matching
+from app.models import Categoria, Demanda, Matching, Servicio
 from app.services.demanda_service import DemandaService
 from app.utils.decorators import roles_required
 
@@ -15,7 +15,7 @@ demandas_bp = Blueprint("demandas", __name__, url_prefix="/demandas")
 
 class DemandaRequest(BaseModel):
     categoria_id: int = Field(gt=0)
-    servicio_id: Optional[int] = Field(default=None, gt=0)
+    servicio_id: Optional[int] = None
     titulo: str = Field(min_length=5, max_length=200)
     descripcion: str = Field(min_length=10)
     ciudad: str = Field(min_length=2, max_length=100)
@@ -28,9 +28,10 @@ class DemandaRequest(BaseModel):
 
 @demandas_bp.route("/nueva", methods=["GET", "POST"])
 @login_required
-@roles_required("CLIENTE")
+@roles_required("CLIENTE","PRESTADOR")
 def nueva_demanda():
     categorias = Categoria.query.filter_by(activo=True).order_by(Categoria.nombre).all()
+    servicios = Servicio.query.filter_by(activo=True).order_by(Servicio.nombre).all()
     if request.method == "POST":
         try:
             datos = {
@@ -60,12 +61,26 @@ def nueva_demanda():
         except Exception:
             current_app.logger.exception("Error al registrar demanda")
             flash("No fue posible registrar la solicitud. Inténtalo nuevamente.", "danger")
-    return render_template("demandas/nueva.html", categorias=categorias)
+    return render_template("demandas/nueva.html", categorias=categorias, servicios=servicios)
+
+
+@demandas_bp.get("/mis-solicitudes")
+@login_required
+@roles_required("CLIENTE","PRESTADOR")
+def mis_solicitudes():
+    from sqlalchemy import func
+    resumen = (db.session.query(Matching.demanda_id, func.count(Matching.id).label("total"))
+               .group_by(Matching.demanda_id).subquery())
+    filas = (db.session.query(Demanda, func.coalesce(resumen.c.total, 0).label("total_matches"))
+             .outerjoin(resumen, resumen.c.demanda_id == Demanda.id)
+             .filter(Demanda.cliente_id == current_user.id)
+             .order_by(Demanda.created_at.desc()).all())
+    return render_template("demandas/mis_solicitudes.html", solicitudes=filas)
 
 
 @demandas_bp.post("/")
 @login_required
-@roles_required("CLIENTE")
+@roles_required("CLIENTE","PRESTADOR")
 def crear_demanda_api():
     try:
         payload = request.get_json(silent=True)
@@ -76,10 +91,7 @@ def crear_demanda_api():
         return jsonify({
             "success": True,
             "message": "Demanda registrada correctamente.",
-            "data": {
-                **resultado,
-                "resultado_url": url_for("demandas.ver_matches", demanda_id=resultado["demanda_id"])
-            },
+            "data": resultado,
         }), 201
     except ValidationError as exc:
         return jsonify({"success": False, "message": "Error de validación.", "errors": exc.errors()}), 422

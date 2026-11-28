@@ -1,3 +1,26 @@
+
+// Preferencia de tema (claro/oscuro) persistida localmente.
+(function initTheme() {
+  const root = document.documentElement;
+  const buttons = () => document.querySelectorAll('[data-theme-toggle]');
+  function applyTheme(theme) {
+    const dark = theme === 'dark';
+    root.dataset.theme = dark ? 'dark' : 'light';
+    try { localStorage.setItem('marketplace-theme', dark ? 'dark' : 'light'); } catch (_) {}
+    buttons().forEach(button => {
+      button.innerHTML = dark ? '<i class="bi bi-sun"></i>' : '<i class="bi bi-moon-stars"></i>';
+      button.setAttribute('aria-label', dark ? 'Activar modo claro' : 'Activar modo noche');
+      button.setAttribute('title', dark ? 'Modo claro' : 'Modo noche');
+    });
+  }
+  applyTheme(root.dataset.theme === 'dark' ? 'dark' : 'light');
+  document.addEventListener('click', event => {
+    const button = event.target.closest('[data-theme-toggle]');
+    if (!button) return;
+    applyTheme(root.dataset.theme === 'dark' ? 'light' : 'dark');
+  });
+})();
+
 function showAlert(icon, message) {
   return Swal.fire({
     icon,

@@ -2,29 +2,37 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="csrf-token" content="{{ csrf_token() }}">
+  <meta name="theme-color" content="#17265f">
   <title>{% block title %}Marketplace Ayacucho{% endblock %}</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
   <link href="https://cdn.datatables.net/2.1.8/css/dataTables.bootstrap5.min.css" rel="stylesheet">
   <link href="{{ url_for('static', filename='css/app.css') }}" rel="stylesheet">
+  <script>
+    try { const savedTheme = localStorage.getItem('marketplace-theme'); if (savedTheme === 'dark') document.documentElement.dataset.theme = 'dark'; } catch (_) {}
+  </script>
 </head>
-<body>
+<body class="{% if current_user.is_authenticated %}has-mobile-nav{% endif %}">
 {% if current_user.is_authenticated %}
 {% set rol_activo = session.get('rol_activo', current_user.rol) %}
-<nav class="navbar navbar-expand-lg navbar-dark app-navbar">
+<nav class="navbar navbar-expand-lg navbar-dark app-navbar sticky-top">
   <div class="container-fluid px-lg-4">
     <a class="navbar-brand fw-bold" href="{{ url_for('index') }}"><i class="bi bi-grid-1x2-fill me-2"></i>AYACUCHO<span class="brand-light">SERVICIOS</span></a>
-    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"><span class="navbar-toggler-icon"></span></button>
-    <div class="collapse navbar-collapse" id="mainNav">
+    <div class="d-flex align-items-center gap-2 ms-auto order-lg-3">
+      <button class="btn btn-sm btn-outline-light theme-toggle" type="button" data-theme-toggle aria-label="Cambiar tema"><i class="bi bi-moon-stars"></i></button>
+      <span class="small text-white d-none d-xl-inline">{{ current_user.nombre_completo }}</span>
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-controls="mainNav" aria-expanded="false" aria-label="Abrir navegación"><span class="navbar-toggler-icon"></span></button>
+    </div>
+    <div class="collapse navbar-collapse order-lg-2" id="mainNav">
       <ul class="navbar-nav me-auto">
         {% if current_user.has_role('ADMIN') %}
         <li class="nav-item"><a class="nav-link" href="{{ url_for('admin.dashboard') }}">Dashboard</a></li>
         <li class="nav-item"><a class="nav-link" href="{{ url_for('admin.prestadores') }}">Prestadores</a></li>
         <li class="nav-item"><a class="nav-link" href="{{ url_for('certificaciones.index') }}">Certificaciones</a></li>
         <li class="nav-item"><a class="nav-link" href="{{ url_for('catalogo.categorias') }}">Categorías</a></li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('catalogo.servicios') }}">Servicios</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('servicios.index') }}">Servicios</a></li>
         <li class="nav-item"><a class="nav-link" href="{{ url_for('admin.auditoria') }}">Auditoría</a></li>
         {% else %}
           {% if rol_activo == 'PRESTADOR' and current_user.has_role('PRESTADOR') %}
@@ -35,11 +43,11 @@
           {% if rol_activo == 'CLIENTE' and current_user.has_role('CLIENTE') %}
           <li class="nav-item"><a class="nav-link" href="{{ url_for('catalogo.catalogo_publico') }}">Catálogo</a></li>
           <li class="nav-item"><a class="nav-link" href="{{ url_for('demandas.nueva_demanda') }}">Solicitar servicio</a></li>
+          <li class="nav-item"><a class="nav-link" href="{{ url_for('demandas.mis_solicitudes') }}"><i class="bi bi-clipboard-check me-1"></i>Mis solicitudes</a></li>
           {% endif %}
         {% endif %}
       </ul>
-      <div class="d-flex align-items-center gap-2 text-white flex-wrap">
-        <span class="small d-none d-md-inline">{{ current_user.nombre_completo }}</span>
+      <div class="nav-account d-flex align-items-center gap-2 text-white flex-wrap">
         {% if current_user.has_role('CLIENTE') and current_user.has_role('PRESTADOR') %}
         <form method="post" action="{{ url_for('auth.cambiar_rol') }}" class="d-flex align-items-center gap-1">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -62,6 +70,25 @@
       </div>
     </div>
   </div>
+</nav>
+<nav class="mobile-bottom-nav" aria-label="Navegación móvil">
+  {% if current_user.has_role('ADMIN') %}
+    <a class="mobile-nav-item {{ 'active' if request.endpoint == 'admin.dashboard' else '' }}" href="{{ url_for('admin.dashboard') }}"><i class="bi bi-speedometer2"></i><span>Inicio</span></a>
+    <a class="mobile-nav-item {{ 'active' if request.endpoint == 'admin.prestadores' else '' }}" href="{{ url_for('admin.prestadores') }}"><i class="bi bi-people"></i><span>Prestadores</span></a>
+    <a class="mobile-nav-item {{ 'active' if request.endpoint == 'certificaciones.index' else '' }}" href="{{ url_for('certificaciones.index') }}"><i class="bi bi-patch-check"></i><span>Certificar</span></a>
+    <a class="mobile-nav-item {{ 'active' if request.endpoint == 'servicios.index' else '' }}" href="{{ url_for('servicios.index') }}"><i class="bi bi-grid"></i><span>Servicios</span></a>
+  {% elif rol_activo == 'PRESTADOR' %}
+    <a class="mobile-nav-item {{ 'active' if request.endpoint == 'prestadores.mi_perfil' else '' }}" href="{{ url_for('prestadores.mi_perfil') }}"><i class="bi bi-person"></i><span>Perfil</span></a>
+    <a class="mobile-nav-item {{ 'active' if request.endpoint == 'demandas.mis_oportunidades' else '' }}" href="{{ url_for('demandas.mis_oportunidades') }}"><i class="bi bi-briefcase"></i><span>Ofertas</span></a>
+    <a class="mobile-nav-item {{ 'active' if request.endpoint == 'ubicacion.mi_ubicacion' else '' }}" href="{{ url_for('ubicacion.mi_ubicacion') }}"><i class="bi bi-geo-alt"></i><span>Ubicación</span></a>
+    <button class="mobile-nav-item" type="button" data-theme-toggle><i class="bi bi-moon-stars"></i><span>Tema</span></button>
+  {% else %}
+    <a class="mobile-nav-item {{ 'active' if request.endpoint == 'catalogo.catalogo_publico' else '' }}" href="{{ url_for('catalogo.catalogo_publico') }}"><i class="bi bi-house"></i><span>Inicio</span></a>
+    <a class="mobile-nav-item {{ 'active' if request.endpoint == 'demandas.nueva_demanda' else '' }}" href="{{ url_for('demandas.nueva_demanda') }}"><i class="bi bi-plus-circle"></i><span>Solicitar</span></a>
+    <a class="mobile-nav-item {{ 'active' if request.endpoint == 'demandas.mis_solicitudes' else '' }}" href="{{ url_for('demandas.mis_solicitudes') }}"><i class="bi bi-clipboard-check"></i><span>solicitudes</span></a>
+    <a class="mobile-nav-item" href="{{ url_for('auth.gestionar_roles') }}"><i class="bi bi-person-gear"></i><span>Cuenta</span></a>
+    <button class="mobile-nav-item" type="button" data-theme-toggle><i class="bi bi-moon-stars"></i><span>Tema</span></button>
+  {% endif %}
 </nav>
 {% endif %}
 <main class="{% block main_class %}container-fluid px-3 px-lg-4 py-4{% endblock %}">

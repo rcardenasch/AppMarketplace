@@ -165,6 +165,7 @@ class CatalogoService:
         servicio.descripcion = (datos.get("descripcion") or "").strip() or None
         servicio.precio_referencial = precio
         servicio.activo = bool(datos.get("activo", True))
+        servicio.requiere_certificacion = bool(datos.get("requiere_certificacion", False))
         db.session.add(servicio)
         db.session.flush()
 

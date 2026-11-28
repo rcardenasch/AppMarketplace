@@ -34,6 +34,7 @@ def create_app(config_class=Config):
     from app.routes.prestadores_routes import prestadores_bp
     from app.routes.certificaciones_routes import certificaciones_bp
     from app.routes.catalogo_routes import catalogo_bp
+    from app.routes.servicios_routes import servicios_bp
     from app.routes.demandas_routes import demandas_bp
     from app.routes.ubicacion_routes import ubicacion_bp
 
@@ -42,6 +43,7 @@ def create_app(config_class=Config):
     app.register_blueprint(prestadores_bp)
     app.register_blueprint(certificaciones_bp)
     app.register_blueprint(catalogo_bp)
+    app.register_blueprint(servicios_bp)
     app.register_blueprint(demandas_bp)
     app.register_blueprint(ubicacion_bp)
 
