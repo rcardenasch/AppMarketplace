@@ -32,13 +32,14 @@
 <div class="panel-card">
   <div class="table-responsive">
     <table class="table align-middle" id="servicesTable">
-      <thead><tr><th>Servicio</th><th>Categoría</th><th>Precio referencial</th><th>Estado</th><th class="text-end">Acciones</th></tr></thead>
+      <thead><tr><th>Servicio</th><th>Categoría</th><th>Precio referencial</th><th>Certificación</th><th>Estado</th><th class="text-end">Acciones</th></tr></thead>
       <tbody id="servicesBody">
       {% for s in servicios %}
-      <tr id="service-row-{{ s.id }}" data-id="{{ s.id }}" data-category="{{ s.categoria_id }}" data-active="{{ 'true' if s.activo else 'false' }}">
+      <tr id="service-row-{{ s.id }}" data-id="{{ s.id }}" data-category="{{ s.categoria_id }}" data-active="{{ 'true' if s.activo else 'false' }}" data-requires-cert="{{ 'true' if s.requiere_certificacion else 'false' }}">
         <td><div class="fw-semibold service-name">{{ s.nombre }}</div><small class="text-secondary service-description">{{ s.descripcion or '' }}</small></td>
         <td class="service-category">{{ s.categoria.nombre }}</td>
         <td class="service-price">{{ 'S/ %.2f'|format(s.precio_referencial) if s.precio_referencial is not none else 'A cotizar' }}</td>
+        <td class="service-certification"><span class="badge {{ 'text-bg-warning' if s.requiere_certificacion else 'text-bg-light text-dark' }}">{{ 'Obligatoria' if s.requiere_certificacion else 'No obligatoria' }}</span></td>
         <td><span class="badge {{ 'text-bg-success' if s.activo else 'text-bg-secondary' }} service-status">{{ 'Activo' if s.activo else 'Inactivo' }}</span></td>
         <td class="text-end text-nowrap">
           <button class="btn btn-sm btn-outline-primary" data-edit-service="{{ s.id }}" title="Editar"><i class="bi bi-pencil"></i></button>
@@ -48,36 +49,94 @@
         </td>
       </tr>
       {% else %}
-      <tr id="emptyServices"><td colspan="5" class="text-center text-secondary py-5">Todavía no hay servicios registrados.</td></tr>
+      <tr id="emptyServices"><td colspan="6" class="text-center text-secondary py-5">Todavía no hay servicios registrados.</td></tr>
       {% endfor %}
       </tbody>
     </table>
     <div class="small text-secondary" id="serviceCounter"></div>
   </div>
 </div>
-
+<!-- MODAL DE CREACIÓN / EDICIÓN -->
 <div class="modal fade" id="serviceModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content border-0 shadow">
-      <form id="serviceForm" novalidate data-create-url="{{ url_for('servicios.crear') }}" data-update-url-template="{{ url_for('servicios.actualizar', servicio_id=999999) }}" data-state-url-template="{{ url_for('servicios.cambiar_estado', servicio_id=999999) }}">
-        <div class="modal-header"><h5 class="modal-title fw-bold" id="serviceModalTitle">Nuevo servicio</h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <form id="serviceForm" novalidate 
+            data-create-url="{{ url_for('servicios.crear') }}" 
+            data-update-url-template="{{ url_for('servicios.actualizar', servicio_id=999999) }}" 
+            data-state-url-template="{{ url_for('servicios.cambiar_estado', servicio_id=999999) }}">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold" id="serviceModalTitle">Nuevo servicio</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
         <div class="modal-body">
           <input type="hidden" id="serviceId">
-          <div class="mb-3"><label class="form-label fw-semibold" for="serviceCategory">Categoría <span class="text-danger">*</span></label>
+          
+          <div class="mb-3">
+            <label class="form-label fw-semibold" for="serviceCategory">Categoría <span class="text-danger">*</span></label>
             <select class="form-select" id="serviceCategory" required>
               <option value="">Selecciona una categoría</option>
               {% for c in categorias %}<option value="{{ c.id }}">{{ c.nombre }}</option>{% endfor %}
-            </select><div class="invalid-feedback">Selecciona una categoría activa.</div>
+            </select>
+            <div class="invalid-feedback">Selecciona una categoría activa.</div>
           </div>
-          <div class="mb-3"><label class="form-label fw-semibold" for="serviceName">Nombre del servicio <span class="text-danger">*</span></label>
+
+          <div class="mb-3">
+            <label class="form-label fw-semibold" for="serviceName">Nombre del servicio <span class="text-danger">*</span></label>
             <input class="form-control" id="serviceName" maxlength="150" required placeholder="Ej. Reparación de fugas">
             <div class="invalid-feedback">Ingresa el nombre del servicio.</div>
           </div>
+
+          <div class="mb-3">
+            <label class="form-label fw-semibold" for="serviceDescription">Descripción</label>
+            <textarea class="form-control" id="serviceDescription" rows="2" placeholder="Breve descripción del servicio..."></textarea>
+          </div>
+
+          <!-- BLOQUE CORREGIDO DE ICONO + VISTA PREVIA + SUGERENCIAS -->
+          <div class="mb-3">
+            <label class="form-label fw-semibold" for="serviceIcon">Icono (Bootstrap Icons)</label>
+            <div class="input-group">
+              <span class="input-group-text bg-light" id="iconPreview">
+                <i class="bi bi-grid"></i>
+              </span>
+              <input type="text" class="form-control" id="serviceIcon" placeholder="Ej. bi bi-tools">
+              <button type="button" class="btn btn-outline-secondary" id="clearIcon" title="Limpiar icono">
+                <i class="bi bi-x-lg"></i>
+              </button>
+            </div>
+            <div class="form-text">Selecciona una sugerencia o escribe la clase de Bootstrap Icons.</div>
+
+            <!-- Sugerencias rápidas de íconos -->
+            <div class="d-flex flex-wrap gap-1 mt-2" id="iconPresetsContainer">
+              <button type="button" class="btn btn-sm btn-light border icon-preset" data-icon="bi bi-tools" title="Herramientas"><i class="bi bi-tools"></i></button>
+              <button type="button" class="btn btn-sm btn-light border icon-preset" data-icon="bi bi-lightning-charge" title="Electricidad"><i class="bi bi-lightning-charge"></i></button>
+              <button type="button" class="btn btn-sm btn-light border icon-preset" data-icon="bi bi-droplet" title="Gasfitería"><i class="bi bi-droplet"></i></button>
+              <button type="button" class="btn btn-sm btn-light border icon-preset" data-icon="bi bi-house-gear" title="Hogar"><i class="bi bi-house-gear"></i></button>
+              <button type="button" class="btn btn-sm btn-light border icon-preset" data-icon="bi bi-laptop" title="Tecnología"><i class="bi bi-laptop"></i></button>
+              <button type="button" class="btn btn-sm btn-light border icon-preset" data-icon="bi bi-truck" title="Transporte"><i class="bi bi-truck"></i></button>
+              <button type="button" class="btn btn-sm btn-light border icon-preset" data-icon="bi bi-brush" title="Limpieza / Pintura"><i class="bi bi-brush"></i></button>
+              <button type="button" class="btn btn-sm btn-light border icon-preset" data-icon="bi bi-hammer" title="Carpintería / Albañilería"><i class="bi bi-hammer"></i></button>
+              <button type="button" class="btn btn-sm btn-light border icon-preset" data-icon="bi bi-key" title="Cerrajería"><i class="bi bi-key"></i></button>
+              <button type="button" class="btn btn-sm btn-light border icon-preset" data-icon="bi bi-tree" title="Jardinería"><i class="bi bi-tree"></i></button>
+              <button type="button" class="btn btn-sm btn-light border icon-preset" data-icon="bi bi-snow" title="Aire acondicionado / Refrigeración"><i class="bi bi-snow"></i></button>
+              <button type="button" class="btn btn-sm btn-light border icon-preset" data-icon="bi bi-shield-lock" title="Seguridad / Cámaras"><i class="bi bi-shield-lock"></i></button>
+              <button type="button" class="btn btn-sm btn-light border icon-preset" data-icon="bi bi-bricks" title="Construcción / Remodelación"><i class="bi bi-bricks"></i></button>
+              <button type="button" class="btn btn-sm btn-light border icon-preset" data-icon="bi bi-bug" title="Fumigación"><i class="bi bi-bug"></i></button>
+              <button type="button" class="btn btn-sm btn-light border icon-preset" data-icon="bi bi-car-front" title="Mecánica automotriz"><i class="bi bi-car-front"></i></button>
+              <button type="button" class="btn btn-sm btn-light border icon-preset" data-icon="bi bi-scissors" title="Estética / Barbería"><i class="bi bi-scissors"></i></button>
+              <button type="button" class="btn btn-sm btn-light border icon-preset" data-icon="bi bi-heart-pulse" title="Salud / Enfermería"><i class="bi bi-heart-pulse"></i></button>
+              <button type="button" class="btn btn-sm btn-light border icon-preset" data-icon="bi bi-book" title="Clases / Tutorías"><i class="bi bi-book"></i></button>
+            </div>
+          </div>
+
+          <div class="row g-2 align-items-center">
           <div class="mb-3"><label class="form-label" for="serviceDescription">Descripción</label>
             <textarea class="form-control" id="serviceDescription" rows="3" placeholder="Describe brevemente el servicio"></textarea></div>
           <div class="mb-3"><label class="form-label" for="servicePrice">Precio referencial (S/)</label>
             <input class="form-control" id="servicePrice" type="number" min="0" step="0.01" placeholder="Opcional"></div>
+          <div class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" id="serviceRequiresCertification">
+            <label class="form-check-label" for="serviceRequiresCertification">Exigir certificación aprobada y vigente al prestador</label>
+            <div class="form-text">Actívalo solo en servicios que requieran una acreditación técnica o legal.</div>
+          </div>
           <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="serviceActive" checked>
             <label class="form-check-label" for="serviceActive">Servicio disponible para solicitudes</label></div>
         </div>
@@ -112,8 +171,10 @@ document.addEventListener('DOMContentLoaded', () => {
       categoria_id: Number($('serviceCategory').value),
       nombre: $('serviceName').value.trim(),
       descripcion: $('serviceDescription').value.trim(),
+      icono: $('serviceIcon').value.trim(),
       precio_referencial: $('servicePrice').value || null,
-      activo: $('serviceActive').checked
+      activo: $('serviceActive').checked,
+      requiere_certificacion: $('serviceRequiresCertification').checked
     };
   }
 
@@ -123,9 +184,11 @@ document.addEventListener('DOMContentLoaded', () => {
     $('serviceModalTitle').textContent = item ? 'Editar servicio' : 'Nuevo servicio';
     $('serviceCategory').value = item?.categoria_id || '';
     $('serviceName').value = item?.nombre || '';
+    $('serviceIcon').value = item?.icono || '';
     $('serviceDescription').value = item?.descripcion || '';
     $('servicePrice').value = item?.precio_referencial || '';
     $('serviceActive').checked = item ? !!item.activo : true;
+    $('serviceRequiresCertification').checked = item ? !!item.requiere_certificacion : false;
     modal.show();
   }
 
@@ -144,10 +207,12 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!s || s.id === undefined || s.id === null) {
       throw new Error('El servidor guardó el servicio, pero no devolvió su identificador. Verifica la respuesta JSON de /admin/servicios/.');
     }
-    return `<tr id="service-row-${s.id}" data-id="${s.id}" data-category="${s.categoria_id}" data-active="${s.activo}">
+    return `<tr id="service-row-${s.id}" data-id="${s.id}" data-category="${s.categoria_id}" data-active="${s.activo}" data-requires-cert="${s.requiere_certificacion}">
       <td><div class="fw-semibold service-name">${esc(s.nombre)}</div><small class="text-secondary service-description">${esc(s.descripcion)}</small></td>
+      <td><img src="${esc(s.icono)}" alt="Icono" class="img-fluid" style="max-height: 50px;"></td>
       <td class="service-category">${esc(s.categoria)}</td>
-      <td class="service-price">${s.precio_referencial ? 'S/ ' + Number(s.precio_referencial).toFixed(2) : 'A cotizar'}</td>
+      <td class="service-price">${s.precio_referencial !== '' && s.precio_referencial !== null ? 'S/ ' + Number(s.precio_referencial).toFixed(2) : 'A cotizar'}</td>
+      <td class="service-certification"><span class="badge ${s.requiere_certificacion ? 'text-bg-warning':'text-bg-light text-dark'}">${s.requiere_certificacion?'Obligatoria':'No obligatoria'}</span></td>
       <td><span class="badge ${s.activo ? 'text-bg-success':'text-bg-secondary'} service-status">${s.activo?'Activo':'Inactivo'}</span></td>
       <td class="text-end text-nowrap">
         <button class="btn btn-sm btn-outline-primary" data-edit-service="${s.id}"><i class="bi bi-pencil"></i></button>
@@ -197,8 +262,10 @@ document.addEventListener('DOMContentLoaded', () => {
         id: row.dataset.id, categoria_id: row.dataset.category,
         nombre: row.querySelector('.service-name').textContent,
         descripcion: row.querySelector('.service-description').textContent,
+        icono: row.querySelector('.service-icon').src,
         precio_referencial: row.querySelector('.service-price').textContent.replace('S/','').trim() === 'A cotizar' ? '' : row.querySelector('.service-price').textContent.replace('S/','').trim(),
-        activo: row.dataset.active === 'true'
+        activo: row.dataset.active === 'true',
+        requiere_certificacion: row.dataset.requiresCert === 'true'
       });
     }
     if (toggle) {

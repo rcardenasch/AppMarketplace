@@ -352,6 +352,7 @@ CREATE TABLE roles (
 select * from perfil_profesional;
 select * from perfil_categorias;
 select * from usuarios;
+select * from roles;
 
 select * from categorias;
 select * from servicios;
@@ -750,14 +751,141 @@ CREATE INDEX IF NOT EXISTS ix_certificaciones_estado_created
 CREATE INDEX IF NOT EXISTS ix_certificaciones_perfil
     ON certificaciones (perfil_id);
 
+--
+ALTER TABLE servicios
+    ADD COLUMN IF NOT EXISTS requiere_certificacion BOOLEAN NOT NULL DEFAULT FALSE;
+
+UPDATE servicios
+SET requiere_certificacion = FALSE
+WHERE requiere_certificacion IS NULL;
+
+ALTER TABLE demandas
+    ADD COLUMN IF NOT EXISTS servicio_id BIGINT,
+    ADD COLUMN IF NOT EXISTS direccion VARCHAR(250),
+    ADD COLUMN IF NOT EXISTS referencia VARCHAR(250),
+    ADD COLUMN IF NOT EXISTS latitud NUMERIC(10,7),
+    ADD COLUMN IF NOT EXISTS longitud NUMERIC(10,7);
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conrelid = 'demandas'::regclass
+          AND confrelid = 'servicios'::regclass
+          AND contype = 'f'
+          AND pg_get_constraintdef(oid) ILIKE '%(servicio_id)%'
+    ) THEN
+        ALTER TABLE demandas
+            ADD CONSTRAINT fk_demandas_servicio_id_servicios
+            FOREIGN KEY (servicio_id) REFERENCES servicios(id);
+    END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS ix_servicios_requiere_certificacion
+    ON servicios (requiere_certificacion);
+
+CREATE INDEX IF NOT EXISTS ix_demandas_servicio_id
+    ON demandas (servicio_id);
+
+
+--
+-- correctamente la ubicación de cada demanda.
+
+ALTER TABLE servicios
+    ADD COLUMN IF NOT EXISTS requiere_certificacion BOOLEAN NOT NULL DEFAULT FALSE;
+
+ALTER TABLE demandas
+    ADD COLUMN IF NOT EXISTS servicio_id BIGINT NULL REFERENCES servicios(id),
+    ADD COLUMN IF NOT EXISTS direccion VARCHAR(250),
+    ADD COLUMN IF NOT EXISTS referencia VARCHAR(250),
+    ADD COLUMN IF NOT EXISTS latitud NUMERIC(10,7),
+    ADD COLUMN IF NOT EXISTS longitud NUMERIC(10,7);
+
+CREATE INDEX IF NOT EXISTS ix_demandas_cliente_created
+    ON demandas(cliente_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS ix_demandas_servicio
+    ON demandas(servicio_id);
+CREATE INDEX IF NOT EXISTS ix_matches_demanda_score
+    ON matches(demanda_id, score DESC);
+
+--
+--
+-- Marketplace: ubicación administrativa, búsqueda manual y soporte del mapa.
+-- Ejecutar una sola vez sobre la base PostgreSQL existente.
+
+ALTER TABLE demandas
+    ADD COLUMN IF NOT EXISTS departamento VARCHAR(100),
+    ADD COLUMN IF NOT EXISTS provincia VARCHAR(100);
+
+-- Normalizar registros antiguos para que la comparación textual tenga datos base.
+UPDATE demandas
+SET departamento = COALESCE(NULLIF(BTRIM(departamento), ''), 'Ayacucho'),
+    provincia = COALESCE(NULLIF(BTRIM(provincia), ''), NULLIF(BTRIM(ciudad), ''), 'Huamanga')
+WHERE departamento IS NULL OR BTRIM(departamento) = ''
+   OR provincia IS NULL OR BTRIM(provincia) = '';
+
+CREATE INDEX IF NOT EXISTS ix_ubicaciones_activa_geo
+    ON ubicaciones (activo, latitud, longitud);
+
+CREATE INDEX IF NOT EXISTS ix_demandas_cliente_created
+    ON demandas (cliente_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS ix_matches_demanda_score
+    ON matches (demanda_id, score DESC);
+
+-- Crear una ubicación administrativa básica para perfiles antiguos que no tengan
+-- registro en ubicaciones. No se inventan coordenadas; se completan en Mi ubicación.
+INSERT INTO ubicaciones (
+    perfil_id, departamento, provincia, distrito,
+    radio_atencion_km, activo, created_at, updated_at
+)
+SELECT
+    p.id,
+    'Ayacucho',
+    COALESCE(NULLIF(BTRIM(p.ciudad), ''), 'Huamanga'),
+    COALESCE(NULLIF(BTRIM(p.distrito), ''), 'No especificado'),
+    10,
+    TRUE,
+    NOW(),
+    NOW()
+FROM perfil_profesional p
+WHERE NOT EXISTS (
+    SELECT 1 FROM ubicaciones u WHERE u.perfil_id = p.id
+);
+
+
+
+
 
 select * from usuarios;
 select * from perfil_profesional;
 select * from perfil_categorias;
 select * from servicios;
+select * from demandas;
+select * from matches;
+select * from ubicaciones;
 select * from categorias;
 select * from certificaciones;
 select * from auditoria;
+
+/* SIMILITUD REAL:
+Similitud coseno	Interpretación
+	0.80 – 1.00			Muy alta
+	0.65 – 0.79			Alta
+	0.45 – 0.64			Moderada
+	0.25 – 0.44			Baja
+	Menor de 0.25		Muy baja
+*/
+SELECT
+    1 - (d.embedding <=> p.embedding) AS similitud_coseno,
+    d.id AS demanda_id,
+    p.id AS perfil_id
+FROM demandas d
+CROSS JOIN perfil_profesional p
+WHERE d.id = 4 --ID_DEMANDA;
+  AND p.id = 6; --ID_PERFIL;
+
 
 
 

@@ -120,8 +120,13 @@
         <div class="row g-3">
           <div class="col-12"><label class="form-label">Descripción profesional</label><textarea class="form-control" name="descripcion" rows="3" required minlength="10" placeholder="Describe los servicios que realizas"></textarea></div>
           <div class="col-md-4"><label class="form-label">Años de experiencia</label><input class="form-control" type="number" name="experiencia_anios" min="0" max="60" value="0"></div>
-          <div class="col-md-4"><label class="form-label">Ciudad</label><input class="form-control" name="ciudad" value="Ayacucho" required></div>
-          <div class="col-md-4"><label class="form-label">Distrito</label><input class="form-control" name="distrito"></div>
+          <div class="col-md-4"><label class="form-label">Departamento</label><input class="form-control" name="departamento" id="rolDepartamento" value="Ayacucho" required></div>
+          <div class="col-md-4"><label class="form-label">Provincia</label><input class="form-control" name="provincia" id="rolProvincia" value="Huamanga" required></div>
+          <div class="col-md-4"><label class="form-label">Distrito</label><input class="form-control" name="distrito" id="rolDistrito" value="Ayacucho" required></div>
+          <div class="col-md-6"><label class="form-label">Ciudad / localidad</label><input class="form-control" name="ciudad" id="rolCiudad" value="Ayacucho" required></div>
+          <div class="col-md-6 d-flex align-items-end"><button type="button" class="btn btn-outline-primary" id="btnUbicacionRol"><i class="bi bi-crosshair me-1"></i>Usar mi ubicación actual</button></div>
+          <input type="hidden" name="latitud" id="rolLatitud"><input type="hidden" name="longitud" id="rolLongitud">
+          <div class="col-md-4"><label class="form-label">Radio de atención (km)</label><input class="form-control" type="number" name="radio_atencion_km" min="0.5" max="500" step="0.5" value="10" required></div>
           <div class="col-12"><label class="form-label">Especialidades</label><div class="row g-2">
             {% for categoria in categorias %}
             <div class="col-md-4 col-sm-6">
@@ -141,4 +146,22 @@
   <div class="alert alert-success"><i class="bi bi-check-circle me-2"></i>Tu cuenta ya tiene habilitados los modos Cliente y Prestador. Haz clic en cualquiera de las tarjetas superiores para cambiar de modo.</div>
   {% endif %}
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const btnUbicacionRol = document.getElementById('btnUbicacionRol');
+if (btnUbicacionRol) btnUbicacionRol.addEventListener('click', async () => {
+  btnUbicacionRol.disabled = true;
+  try {
+    await MarketplaceLocation.locate({
+      latitud:'rolLatitud', longitud:'rolLongitud',
+      fields:{departamento:'rolDepartamento', provincia:'rolProvincia', distrito:'rolDistrito', ciudad:'rolCiudad'}
+    });
+    await showAlert('success','Ubicación detectada. Revisa los datos antes de crear tu perfil.');
+  } catch (error) {
+    await showAlert('warning','No se pudo obtener tu ubicación. Completa los datos manualmente.');
+  } finally { btnUbicacionRol.disabled = false; }
+});
+</script>
 {% endblock %}

@@ -1,45 +1,51 @@
 {% extends "base.html" %}
-{% block title %}Iniciar sesión | Marketplace{% endblock %}
+{% block title %}Iniciar sesión | Ayacucho Servicios{% endblock %}
 {% block main_class %}auth-page{% endblock %}
 {% block content %}
-<div class="auth-card">
-  <div class="text-center mb-4">
-    <div class="auth-icon"><i class="bi bi-house-gear"></i></div>
-    <h3 class="fw-bold mt-3">Bienvenido</h3>
-    <p class="text-secondary">Ingresa a tu cuenta de Ayacucho Servicios</p>
-  </div>
-
-  <form method="post">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <div class="mb-3">
-      <label class="form-label">Correo electrónico</label>
-      <input class="form-control form-control-lg" type="email" name="email" required autocomplete="email" placeholder="nombre@correo.com">
+<canvas id="loginParticles" class="login-particles" aria-hidden="true"></canvas>
+<div class="auth-orb auth-orb-one"></div><div class="auth-orb auth-orb-two"></div>
+<div class="auth-shell">
+  <section class="auth-story">
+    <div class="auth-brand"><span class="auth-brand-mark"><i class="bi bi-grid-1x2-fill"></i></span> AYACUCHO<span>SERVICIOS</span></div>
+    <div class="auth-story-content">
+      <span class="auth-kicker"><i class="bi bi-stars me-2"></i>Marketplace de servicios locales</span>
+      <h1>Lo que necesitas.<br><span>Conectado con quien sabe.</span></h1>
+      <p>Encuentra profesionales para tu hogar y tus proyectos. O haz crecer tu trabajo conectando con nuevas oportunidades.</p>
+      <div class="auth-feature-list">
+        <div><i class="bi bi-patch-check"></i><span>Prestadores evaluados y acreditados</span></div>
+        <div><i class="bi bi-geo-alt"></i><span>Servicios cerca de tu ubicación</span></div>
+        <div><i class="bi bi-lightning-charge"></i><span>Solicitudes simples y seguimiento</span></div>
+      </div>
     </div>
-    <div class="mb-3">
-      <label class="form-label">Contraseña</label>
-      <input class="form-control form-control-lg" type="password" name="password" required autocomplete="current-password" placeholder="Tu contraseña">
-    </div>
-    <div class="form-check mb-3">
-      <input class="form-check-input" type="checkbox" name="remember" id="remember">
-      <label class="form-check-label" for="remember">Mantener sesión iniciada</label>
-    </div>
-    <button class="btn btn-primary btn-lg w-100">Ingresar <i class="bi bi-arrow-right ms-1"></i></button>
-  </form>
+    <div class="auth-story-footer"><span class="auth-pulse"></span> Conectando talento local con nuevas oportunidades</div>
+  </section>
 
-  <div class="text-center my-3 text-secondary small">O continúa con</div>
-  <div class="mb-2">
-    <label class="form-label small" for="googleRol">Tipo de cuenta si eres nuevo</label>
-    <select class="form-select" id="googleRol">
-      <option value="CLIENTE">Cliente</option>
-      <option value="PRESTADOR">Prestador de servicios</option>
-    </select>
-  </div>
-  <a id="googleLogin" href="{{ url_for('auth.google_login', rol='CLIENTE') }}"
-     class="btn btn-outline-dark btn-lg w-100">
-    <i class="bi bi-google me-2"></i>Continuar con Google
-  </a>
-
-  <p class="text-center mt-4 mb-0 small">¿No tienes cuenta? <a href="{{ url_for('auth.registro') }}">Regístrate aquí</a></p>
+  <section class="auth-card">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+      <div><span class="auth-form-eyebrow">TU ESPACIO DIGITAL</span><h2 class="fw-bold mt-1 mb-1">Bienvenido</h2><p class="text-secondary mb-0">Ingresa para continuar</p></div>
+      <button class="btn btn-light theme-toggle-auth" type="button" data-theme-toggle aria-label="Cambiar tema"><i class="bi bi-moon-stars"></i></button>
+    </div>
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="mb-3"><label class="form-label fw-semibold">Correo electrónico</label>
+        <div class="auth-input-wrap"><i class="bi bi-envelope"></i><input class="form-control form-control-lg" type="email" name="email" required autocomplete="email" placeholder="nombre@correo.com"></div>
+      </div>
+      <div class="mb-3"><label class="form-label fw-semibold">Contraseña</label>
+        <div class="auth-input-wrap"><i class="bi bi-lock"></i><input class="form-control form-control-lg" id="loginPassword" type="password" name="password" required autocomplete="current-password" placeholder="Tu contraseña"><button class="password-toggle" type="button" id="togglePassword" aria-label="Mostrar contraseña"><i class="bi bi-eye"></i></button></div>
+      </div>
+      <div class="d-flex justify-content-between align-items-center mb-4">
+        <div class="form-check"><input class="form-check-input" type="checkbox" name="remember" id="remember"><label class="form-check-label small" for="remember">Mantener sesión iniciada</label></div>
+      </div>
+      <button class="btn btn-primary btn-lg w-100 auth-submit">Ingresar <i class="bi bi-arrow-right ms-1"></i></button>
+    </form>
+    <div class="auth-divider"><span>O continúa con</span></div>
+    <div class="mb-2"><label class="form-label small fw-semibold" for="googleRol">Si eres nuevo, elige tu tipo de cuenta</label>
+      <select class="form-select" id="googleRol"><option value="CLIENTE">Quiero contratar servicios</option><option value="PRESTADOR">Quiero ofrecer mis servicios</option></select>
+    </div>
+    <a id="googleLogin" href="{{ url_for('auth.google_login', rol='CLIENTE') }}" class="btn btn-google w-100"><i class="bi bi-google me-2"></i>Continuar con Google</a>
+    <p class="text-center mt-4 mb-0 small text-secondary">¿No tienes cuenta? <a class="fw-bold" href="{{ url_for('auth.registro') }}">Crea tu cuenta</a></p>
+    <div class="auth-security-note"><i class="bi bi-shield-lock me-1"></i> Tu información está protegida</div>
+  </section>
 </div>
 {% endblock %}
 {% block scripts %}
@@ -47,10 +53,68 @@
 (() => {
   const rol = document.getElementById("googleRol");
   const link = document.getElementById("googleLogin");
-  if (!rol || !link) return;
-  rol.addEventListener("change", () => {
+  if (rol && link) rol.addEventListener("change", () => {
     link.href = "{{ url_for('auth.google_login') }}?rol=" + encodeURIComponent(rol.value);
   });
+
+  const password = document.getElementById('loginPassword');
+  const toggle = document.getElementById('togglePassword');
+  if (password && toggle) toggle.addEventListener('click', () => {
+    const show = password.type === 'password';
+    password.type = show ? 'text' : 'password';
+    toggle.innerHTML = show ? '<i class="bi bi-eye-slash"></i>' : '<i class="bi bi-eye"></i>';
+  });
+
+  // Fondo vivo: partículas conectadas y figuras geométricas flotantes.
+  const canvas = document.getElementById('loginParticles');
+  if (!canvas || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const ctx = canvas.getContext('2d');
+  let w = 0, h = 0, frame = 0;
+  const particles = Array.from({length: 58}, () => ({
+    x: Math.random(), y: Math.random(),
+    vx: (Math.random() - .5) * .00045,
+    vy: (Math.random() - .5) * .00045,
+    r: 1 + Math.random() * 2.1,
+    phase: Math.random() * Math.PI * 2
+  }));
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    w = window.innerWidth; h = window.innerHeight;
+    canvas.width = w * dpr; canvas.height = h * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function draw() {
+    frame += 1;
+    ctx.clearRect(0, 0, w, h);
+    const points = particles.map(p => {
+      p.x += p.vx; p.y += p.vy;
+      if (p.x < 0 || p.x > 1) p.vx *= -1;
+      if (p.y < 0 || p.y > 1) p.vy *= -1;
+      return {x:p.x*w, y:p.y*h, r:p.r, phase:p.phase};
+    });
+    for (let i=0;i<points.length;i++) {
+      const a=points[i];
+      for (let j=i+1;j<points.length;j++) {
+        const b=points[j], dx=a.x-b.x, dy=a.y-b.y, d=Math.hypot(dx,dy);
+        if (d < 145) {
+          ctx.strokeStyle = `rgba(143,171,255,${(1-d/145)*.18})`;
+          ctx.lineWidth = .7; ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+        }
+      }
+      const pulse = .65 + Math.sin(frame*.018 + a.phase)*.25;
+      ctx.fillStyle = `rgba(190,207,255,${pulse})`;
+      ctx.beginPath(); ctx.arc(a.x,a.y,a.r,0,Math.PI*2); ctx.fill();
+    }
+    // Figura orbital que se desplaza suavemente detrás del formulario.
+    const ox = w*.78 + Math.sin(frame*.004)*w*.045;
+    const oy = h*.22 + Math.cos(frame*.005)*h*.055;
+    ctx.save(); ctx.translate(ox,oy); ctx.rotate(frame*.0015);
+    ctx.strokeStyle='rgba(155,180,255,.18)'; ctx.lineWidth=1.2;
+    for(let k=0;k<3;k++){ctx.beginPath();ctx.ellipse(0,0,70+k*22,28+k*15,k*.55,0,Math.PI*2);ctx.stroke();}
+    ctx.restore();
+    requestAnimationFrame(draw);
+  }
+  resize(); window.addEventListener('resize', resize, {passive:true}); draw();
 })();
 </script>
 {% endblock %}

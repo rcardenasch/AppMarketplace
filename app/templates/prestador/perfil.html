@@ -32,8 +32,8 @@
     <div class="panel-card mb-3">
       <div class="quality-icon mb-3"><i class="bi bi-patch-check"></i></div>
       <h5 class="fw-bold">Estado de certificación</h5>
-      <p class="text-secondary small">Solo los prestadores con una certificación aprobada y vigente podrán estar activos en el marketplace.</p>
-      <span class="badge {{ 'text-bg-success' if perfil.certificado else 'text-bg-warning' }}">{{ 'Certificación vigente' if perfil.certificado else 'Pendiente de certificación vigente' }}</span>
+      <p class="text-secondary small">La certificación se exige únicamente para los servicios que la tienen configurada como obligatoria. Mantén tus documentos actualizados para acceder a esas oportunidades.</p>
+      <span class="badge {{ 'text-bg-success' if perfil.certificado else 'text-bg-secondary' }}">{{ 'Certificación registrada' if perfil.certificado else 'Sin certificación vigente' }}</span>
     </div>
     <div class="panel-card">
       <h5 class="fw-bold mb-3">Presentar o renovar certificación</h5>

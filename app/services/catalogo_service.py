@@ -163,25 +163,13 @@ class CatalogoService:
         servicio.categoria_id = categoria.id
         servicio.nombre = nombre
         servicio.descripcion = (datos.get("descripcion") or "").strip() or None
+        servicio.icono = (datos.get("icono") or "").strip() or None
         servicio.precio_referencial = precio
         servicio.activo = bool(datos.get("activo", True))
+        servicio.requiere_certificacion = bool(datos.get("requiere_certificacion", False))
         db.session.add(servicio)
         db.session.flush()
 
-        AuditoriaService.registrar(
-            actor_id=actor_id,
-            accion="SERVICIO_GUARDADO",
-            entidad="Servicio",
-            entidad_id=servicio.id,
-            detalles={
-                "anterior": anterior,
-                "nombre": nombre,
-                "categoria_id": categoria.id,
-                "activo": servicio.activo,
-            },
-            ip=ip,
-            user_agent=user_agent,
-        )
         db.session.commit()
         return servicio
 
@@ -192,17 +180,8 @@ class CatalogoService:
         servicio = db.session.get(Servicio, servicio_id)
         if not servicio:
             raise ValueError("Servicio no encontrado.")
-        anterior = servicio.activo
+        
         servicio.activo = bool(activo)
-        AuditoriaService.registrar(
-            actor_id=actor_id,
-            accion="SERVICIO_ESTADO_CAMBIADO",
-            entidad="Servicio",
-            entidad_id=servicio.id,
-            detalles={"activo_anterior": anterior, "activo_nuevo": servicio.activo},
-            ip=ip,
-            user_agent=user_agent,
-        )
         db.session.commit()
         return servicio
 

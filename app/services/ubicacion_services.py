@@ -24,9 +24,12 @@ class UbicacionService:
                 return None
 
             try:
-                return Decimal(str(valor))
-            except InvalidOperation:
+                numero = Decimal(str(valor))
+            except (InvalidOperation, TypeError, ValueError):
                 raise ValueError(f"El campo {campo} no es válido.")
+            if not numero.is_finite():
+                raise ValueError(f"El campo {campo} debe ser un número válido.")
+            return numero
 
         latitud = convertir_decimal(datos.get("latitud"), "latitud")
         longitud = convertir_decimal(datos.get("longitud"), "longitud")
@@ -65,8 +68,8 @@ class UbicacionService:
         ubicacion.departamento = departamento
         ubicacion.provincia = provincia
         ubicacion.distrito = distrito
-        ubicacion.direccion = datos.get("direccion")
-        ubicacion.referencia = datos.get("referencia")
+        ubicacion.direccion = (datos.get("direccion") or "").strip() or None
+        ubicacion.referencia = (datos.get("referencia") or "").strip() or None
         ubicacion.latitud = latitud
         ubicacion.longitud = longitud
         ubicacion.radio_atencion_km = radio

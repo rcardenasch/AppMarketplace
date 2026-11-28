@@ -12,11 +12,9 @@ class PrestadorService:
             PerfilProfesional.query
             .join(Usuario, Usuario.id == PerfilProfesional.usuario_id)
             .options(
-                joinedload(PerfilProfesional.usuario)
-                # agregar joinedload para cargar relaciones relacionadas si es necesario
-                #joinedload(PerfilProfesional.servicios),   
-                #joinedload(PerfilProfesional.categorias),
-                #joinedload(PerfilProfesional.certificaciones),
+                joinedload(PerfilProfesional.usuario),
+                joinedload(PerfilProfesional.categorias),
+                joinedload(PerfilProfesional.certificaciones),
             )
             .filter(or_(Usuario.rol == "PRESTADOR", Usuario.roles_rel.any(Rol.codigo == "PRESTADOR")))
         )
@@ -102,11 +100,6 @@ class PrestadorService:
 
         perfil = PrestadorService.obtener(perfil_id)
         anterior = perfil.estado
-
-        if estado == "ACTIVO" and not PrestadorService.tiene_certificacion_vigente(perfil):
-            raise ValueError(
-                "No se puede activar el prestador: necesita al menos una certificación aprobada y vigente."
-            )
 
         perfil.estado = estado
         AuditoriaService.registrar(

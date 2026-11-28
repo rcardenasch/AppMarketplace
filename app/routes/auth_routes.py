@@ -66,7 +66,14 @@ def registro():
             "descripcion": request.form.get("descripcion", ""),
             "experiencia_anios": request.form.get("experiencia_anios", 0),
             "ciudad": request.form.get("ciudad", "Ayacucho"),
+            "departamento": request.form.get("departamento", "Ayacucho"),
+            "provincia": request.form.get("provincia", ""),
             "distrito": request.form.get("distrito", ""),
+            "direccion": request.form.get("direccion", ""),
+            "referencia": request.form.get("referencia", ""),
+            "latitud": request.form.get("latitud", ""),
+            "longitud": request.form.get("longitud", ""),
+            "radio_atencion_km": request.form.get("radio_atencion_km", "10"),
             "categoria_ids": request.form.getlist("categoria_ids", type=int),
         }
         try:
@@ -177,7 +184,14 @@ def gestionar_roles():
             "descripcion": request.form.get("descripcion", ""),
             "experiencia_anios": request.form.get("experiencia_anios", 0),
             "ciudad": request.form.get("ciudad", "Ayacucho"),
+            "departamento": request.form.get("departamento", "Ayacucho"),
+            "provincia": request.form.get("provincia", ""),
             "distrito": request.form.get("distrito", ""),
+            "direccion": request.form.get("direccion", ""),
+            "referencia": request.form.get("referencia", ""),
+            "latitud": request.form.get("latitud", ""),
+            "longitud": request.form.get("longitud", ""),
+            "radio_atencion_km": request.form.get("radio_atencion_km", "10"),
             "categoria_ids": request.form.getlist("categoria_ids", type=int),
         }
         try:

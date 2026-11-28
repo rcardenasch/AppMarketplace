@@ -46,12 +46,43 @@
           <input class="form-control" type="number" min="0" max="60" name="experiencia_anios" value="0">
         </div>
         <div class="col-md-4">
-          <label class="form-label">Ciudad</label>
-          <input class="form-control" name="ciudad" value="Ayacucho">
+          <label class="form-label">Departamento</label>
+          <input class="form-control" name="departamento" id="departamentoRegistro" value="Ayacucho">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Provincia</label>
+          <input class="form-control" name="provincia" id="provinciaRegistro" value="Huamanga">
         </div>
         <div class="col-md-4">
           <label class="form-label">Distrito</label>
-          <input class="form-control" name="distrito" value="Ayacucho">
+          <input class="form-control" name="distrito" id="distritoRegistro" value="Ayacucho">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Ciudad de referencia</label>
+          <input class="form-control" name="ciudad" id="ciudadRegistro" value="Ayacucho">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Radio de atención (km)</label>
+          <input class="form-control" type="number" name="radio_atencion_km" min="0.5" max="500" step="0.5" value="10">
+          <div class="form-text">Distancia máxima que estás dispuesto a desplazarte.</div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Dirección de referencia</label>
+          <input class="form-control" name="direccion" maxlength="250" placeholder="Jr., calle, avenida y número">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Referencia adicional</label>
+          <input class="form-control" name="referencia" maxlength="250" placeholder="Cerca de un parque, mercado, etc.">
+        </div>
+        <div class="col-12">
+          <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
+            <label class="form-label mb-1">Ubicación en el mapa (opcional)</label>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="btnUbicacionRegistro"><i class="bi bi-crosshair me-1"></i>Usar mi ubicación</button>
+          </div>
+          <div id="mapaRegistroPrestador" class="rounded-3 border" style="height:260px"></div>
+          <input type="hidden" name="latitud" id="registroLatitud">
+          <input type="hidden" name="longitud" id="registroLongitud">
+          <small class="text-secondary">Puedes marcar el punto exacto o completar la ubicación después desde «Mi ubicación».</small>
         </div>
         <div class="col-12">
           <label class="form-label">Especialidades que ofreces</label>
@@ -81,21 +112,61 @@
 </div>
 {% endblock %}
 {% block scripts %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 (() => {
   const tipo = document.getElementById("tipoCuenta");
   const campos = document.getElementById("camposPrestador");
   const google = document.getElementById("googleRegistro");
 
+  let mapaRegistro = null;
   function actualizar() {
     const esPrestador = tipo.value === "PRESTADOR";
     campos.classList.toggle("d-none", !esPrestador);
     document.getElementById("descripcionPrestador").required = esPrestador;
     google.href = "{{ url_for('auth.google_login') }}?rol=" + encodeURIComponent(tipo.value);
+    if (esPrestador && mapaRegistro) setTimeout(() => mapaRegistro.invalidateSize(), 150);
   }
 
   tipo.addEventListener("change", actualizar);
   actualizar();
+
+  const mapElement = document.getElementById("mapaRegistroPrestador");
+  if (mapElement && window.L) {
+    const latInput = document.getElementById("registroLatitud");
+    const lngInput = document.getElementById("registroLongitud");
+    const map = L.map(mapElement).setView([-13.1631, -74.2236], 13);
+    mapaRegistro = map;
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19, attribution: "&copy; OpenStreetMap"
+    }).addTo(map);
+    let marker = null;
+    function setPoint(point) {
+      latInput.value = point.lat.toFixed(7);
+      lngInput.value = point.lng.toFixed(7);
+      if (!marker) {
+        marker = L.marker(point, {draggable:true}).addTo(map);
+        marker.on("dragend", () => setPoint(marker.getLatLng()));
+      } else marker.setLatLng(point);
+    }
+    map.on("click", event => setPoint(event.latlng));
+    document.getElementById("btnUbicacionRegistro").addEventListener("click", async () => {
+      const button = document.getElementById("btnUbicacionRegistro");
+      button.disabled = true;
+      try {
+        const result = await MarketplaceLocation.locate({
+          latitud: "registroLatitud", longitud: "registroLongitud",
+          onPoint: point => { setPoint(point); map.setView([point.lat, point.lng], 16); },
+          fields: {departamento:"departamentoRegistro", provincia:"provinciaRegistro", distrito:"distritoRegistro", ciudad:"ciudadRegistro"}
+        });
+        if (!result.address) await showAlert("info", "Coordenadas detectadas. Revisa la zona y completa los datos que falten.");
+      } catch (error) {
+        await showAlert("warning", "No se pudo obtener tu ubicación. Puedes marcarla manualmente en el mapa.");
+      } finally { button.disabled = false; }
+    });
+    setTimeout(() => map.invalidateSize(), 200);
+  }
 })();
 </script>
 {% endblock %}

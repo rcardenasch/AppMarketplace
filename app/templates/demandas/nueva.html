@@ -76,15 +76,20 @@
         <section class="wizard-panel" data-panel="3">
           <h4 class="fw-bold mb-1">3. ¿Dónde necesitas el servicio?</h4>
           <p class="text-secondary mb-4">La ubicación permite encontrar prestadores que atiendan tu zona.</p>
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+            <div class="small text-secondary">Puedes completar la zona manualmente o detectar tu ubicación.</div>
+            <button type="button" class="btn btn-outline-primary btn-sm" id="btn-mi-ubicacion"><i class="bi bi-crosshair me-1"></i>Usar mi ubicación actual</button>
+          </div>
           <div class="row g-3">
-            <div class="col-md-6"><label class="form-label" for="ciudad">Ciudad *</label><input class="form-control" id="ciudad" value="Ayacucho" required></div>
-            <div class="col-md-6"><label class="form-label" for="distrito">Distrito *</label><input class="form-control" id="distrito" required placeholder="Ej. Ayacucho"></div>
+            <div class="col-md-6"><label class="form-label" for="departamento">Departamento *</label><input class="form-control" id="departamento" value="Ayacucho" required></div>
+            <div class="col-md-6"><label class="form-label" for="provincia">Provincia *</label><input class="form-control" id="provincia" value="Huamanga" required></div>
+            <div class="col-md-6"><label class="form-label" for="ciudad">Ciudad / localidad *</label><input class="form-control" id="ciudad" value="Ayacucho" required></div>
+            <div class="col-md-6"><label class="form-label" for="distrito">Distrito *</label><input class="form-control" id="distrito" value="Ayacucho" required placeholder="Ej. Ayacucho"></div>
             <div class="col-md-6"><label class="form-label" for="direccion">Dirección</label><input class="form-control" id="direccion" placeholder="Jr., calle, avenida y número"></div>
             <div class="col-md-6"><label class="form-label" for="referencia">Referencia</label><input class="form-control" id="referencia" placeholder="Frente al parque, cerca del mercado..."></div>
           </div>
           <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-4 mb-2">
-            <div><strong>Ubicación en el mapa</strong><div class="small text-secondary">Haz clic o arrastra el marcador.</div></div>
-            <button type="button" class="btn btn-outline-primary btn-sm" id="btn-mi-ubicacion"><i class="bi bi-crosshair me-1"></i>Usar mi ubicación</button>
+            <div><strong>Ubicación en el mapa</strong><div class="small text-secondary">Haz clic o arrastra el marcador para ajustar el punto.</div></div>
           </div>
           <div id="mapa-demanda-wizard" class="rounded-3 border"></div>
           <div class="small text-secondary mt-2" id="estado-coordenadas">La ubicación exacta es opcional.</div>
@@ -236,7 +241,7 @@ document.addEventListener('DOMContentLoaded', () => {
     $('resumen-servicio').textContent = service?.labels?.[0]?.querySelector('strong')?.textContent.trim() || 'No especificado';
     $('resumen-titulo').textContent = val('titulo') || '—';
     $('resumen-descripcion').textContent = val('descripcion') || '—';
-    $('resumen-zona').textContent = `${val('ciudad')} / ${val('distrito')}`;
+    $('resumen-zona').textContent = `${val('departamento')} / ${val('provincia')} / ${val('ciudad')} / ${val('distrito')}`;
     $('resumen-direccion').textContent = [val('direccion'), val('referencia')].filter(Boolean).join(' · ') || 'No indicada';
     $('resumen-geo').textContent = val('latitud') && val('longitud') ? `${val('latitud')}, ${val('longitud')}` : 'Sin punto exacto';
   }
@@ -276,14 +281,24 @@ document.addEventListener('DOMContentLoaded', () => {
     map.on('click', e => setPoint(e.latlng));
   }
 
-  $('btn-mi-ubicacion').addEventListener('click', () => {
-    if (!navigator.geolocation || !map) return;
-    const button = $('btn-mi-ubicacion'); button.disabled = true;
-    navigator.geolocation.getCurrentPosition(pos => {
-      const point = {lat:pos.coords.latitude, lng:pos.coords.longitude};
-      setPoint(point); map.setView(point, 16); button.disabled = false;
-    }, () => { button.disabled = false; alert('No se pudo obtener la ubicación. Marca el punto manualmente en el mapa.'); },
-    {enableHighAccuracy:true, timeout:10000});
+  $('btn-mi-ubicacion').addEventListener('click', async () => {
+    const button = $('btn-mi-ubicacion');
+    button.disabled = true;
+    button.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Localizando...';
+    try {
+      const result = await MarketplaceLocation.locate({
+        onPoint: point => { if (map) { setPoint(point); map.setView(point, 16); } },
+        fields: { departamento:'departamento', provincia:'provincia', ciudad:'ciudad', distrito:'distrito' }
+      });
+      $('estado-coordenadas').textContent = result.address
+        ? 'Ubicación detectada. Departamento, provincia y distrito fueron completados; revisa los datos antes de continuar.'
+        : 'Coordenadas detectadas. Completa o revisa departamento, provincia y distrito.';
+    } catch (error) {
+      await showAlert('warning', 'No se pudo obtener la ubicación. Verifica el permiso del navegador o marca el punto en el mapa.');
+    } finally {
+      button.disabled = false;
+      button.innerHTML = '<i class="bi bi-crosshair me-1"></i>Usar mi ubicación actual';
+    }
   });
 
   form.addEventListener('submit', async event => {
@@ -298,6 +313,7 @@ document.addEventListener('DOMContentLoaded', () => {
       categoria_id: Number(category.value),
       servicio_id: selectedService() ? Number(selectedService().value) : null,
       titulo: val('titulo'), descripcion: val('descripcion'),
+      departamento: val('departamento'), provincia: val('provincia'),
       ciudad: val('ciudad'), distrito: val('distrito'),
       direccion: val('direccion') || null, referencia: val('referencia') || null,
       latitud: val('latitud') ? Number(val('latitud')) : null,
@@ -316,7 +332,11 @@ document.addEventListener('DOMContentLoaded', () => {
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || 'No se pudo registrar la solicitud.');
       const data = result.data || {};
-      alert(`¡Solicitud publicada! Se encontraron ${data.total_prestadores ?? 0} prestadores compatibles.`);
+      const total = Number(data.total_prestadores ?? 0);
+      const mensaje = total > 0
+        ? `Tu solicitud fue publicada y encontramos ${total} prestador(es) compatible(s).`
+        : 'Tu solicitud fue publicada, pero todavía no encontramos prestadores compatibles. Puedes revisar el estado y volver a consultar desde Mis solicitudes.';
+      await showAlert(total > 0 ? 'success' : 'info', mensaje);
       window.location.assign(data.resultado_url || `/demandas/${data.demanda_id}/matches`);
     } catch (error) {
       $('demanda-feedback').innerHTML = `<div class="alert alert-danger">${String(error.message || 'Error al publicar la solicitud.').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}</div>`;

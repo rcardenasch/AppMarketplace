@@ -13,6 +13,7 @@ class Servicio(db.Model):
     descripcion = db.Column(db.Text)
     precio_referencial = db.Column(db.Numeric(10, 2))
     activo = db.Column(db.Boolean, nullable=False, default=True, index=True)
+    requiere_certificacion = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
 
     categoria = db.relationship("Categoria", back_populates="servicios")

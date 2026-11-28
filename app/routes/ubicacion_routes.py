@@ -19,6 +19,9 @@ ubicacion_bp = Blueprint(
 def mi_ubicacion():
 
     perfil = current_user.perfil_profesional
+    if not perfil:
+        flash("Completa primero tu perfil profesional.", "warning")
+        return redirect(url_for("prestadores.mi_perfil"))
 
     if request.method == "POST":
         try:
@@ -41,8 +44,9 @@ def mi_ubicacion():
     )
 
     return render_template(
-        "ubicacion/formulario.html",
-        ubicacion=ubicacion
+        "ubicacion/mi-ubicacion.html",
+        ubicacion=ubicacion,
+        perfil=perfil,
     )
 
 

@@ -1,305 +1,110 @@
-
-from datetime import date
-from decimal import Decimal
-
-from sqlalchemy import select, exists
+from decimal import Decimal, InvalidOperation
 
 from app.extensions.database import db
-
-from app.models.demanda import Demanda
-from app.models.servicio import Servicio
-from app.models.perfil_profesional import PerfilProfesional
-from app.models.usuario import Usuario
-from app.models.certificacion import Certificacion
-from app.models.perfil_categoria import PerfilCategoria
-
+from app.models import Categoria, Demanda, Servicio, Usuario
 from app.services.embedding_service import EmbeddingService
+from app.services.matching_service import MatchingService
 
 
 class DemandaService:
-    """
-    Gestiona el registro de demandas y la selección
-    de prestadores profesionales mediante pgvector.
-    """
+    """Crea la demanda y genera sus coincidencias en una sola transacción."""
 
     @staticmethod
-    def buscar_prestadores(
-        embedding,
-        categoria_id,
-        ciudad,
-        distrito=None,
-        limite=3
-    ):
-        """
-        Recupera los profesionales certificados más aptos.
-
-        Criterios:
-        - Usuario activo.
-        - Perfil activo.
-        - Certificación aprobada y vigente.
-        - Especialidad compatible.
-        - Ciudad y distrito compatibles.
-        - Similitud semántica.
-        """
-
-        distancia = PerfilProfesional.embedding.cosine_distance(
-            embedding
-        )
-
-        certificacion_valida = exists(
-            select(Certificacion.id).where(
-                Certificacion.perfil_id == PerfilProfesional.id,
-                Certificacion.estado == "APROBADA",
-                db.or_(
-                    Certificacion.fecha_vencimiento.is_(None),
-                    Certificacion.fecha_vencimiento >= date.today()
-                )
-            )
-        )
-
-        query = (
-            db.session.query(
-                PerfilProfesional,
-                Usuario,
-                distancia.label("distancia")
-            )
-            .join(
-                Usuario,
-                Usuario.id == PerfilProfesional.usuario_id
-            )
-            .join(
-                PerfilCategoria,
-                PerfilCategoria.perfil_id == PerfilProfesional.id
-            )
-            .filter(
-                Usuario.activo.is_(True),
-                Usuario.rol == "PRESTADOR",
-
-                PerfilProfesional.estado == "ACTIVO",
-                PerfilProfesional.certificado.is_(True),
-
-                PerfilProfesional.embedding.isnot(None),
-
-                PerfilProfesional.ciudad.ilike(ciudad),
-
-                PerfilCategoria.categoria_id == categoria_id,
-
-                certificacion_valida
-            )
-        )
-
-        if distrito:
-            query = query.filter(
-                PerfilProfesional.distrito.ilike(distrito)
-            )
-
-        resultados = (
-            query
-            .order_by(distancia.asc())
-            .limit(limite)
-            .all()
-        )
-
-        candidatos = []
-
-        for perfil, usuario, distancia_value in resultados:
-
-            similitud = max(
-                0.0,
-                min(1.0, 1.0 - float(distancia_value))
-            )
-
-            reputacion = float(
-                perfil.puntuacion or 0
-            ) / 5.0
-
-            # Ponderación inicial:
-            # 80% compatibilidad semántica.
-            # 20% reputación del profesional.
-
-            score = (
-                similitud * 0.80
-                +
-                reputacion * 0.20
-            )
-
-            candidatos.append({
-                "perfil_id": perfil.id,
-                "usuario_id": usuario.id,
-
-                "nombre": (
-                    f"{usuario.nombres} "
-                    f"{usuario.apellidos}"
-                ),
-
-                "descripcion": perfil.descripcion,
-
-                "puntuacion": float(
-                    perfil.puntuacion or 0
-                ),
-
-                "trabajos_completados":
-                    perfil.trabajos_completados,
-
-                "similitud": round(similitud, 4),
-
-                "score": round(score, 4)
-            })
-
-        # Ordenar según puntuación combinada.
-        candidatos.sort(
-            key=lambda x: x["score"],
-            reverse=True
-        )
-
-        return candidatos[:limite]
+    def _decimal_coordenada(valor, nombre, minimo, maximo):
+        if valor in (None, ""):
+            return None
+        try:
+            numero = Decimal(str(valor))
+        except (InvalidOperation, TypeError, ValueError):
+            raise ValueError("{} no es una coordenada válida.".format(nombre))
+        if not numero.is_finite() or numero < Decimal(str(minimo)) or numero > Decimal(str(maximo)):
+            raise ValueError("{} está fuera del rango permitido.".format(nombre))
+        return numero
 
     @classmethod
     def crear_demanda(cls, datos, cliente_id=None):
-        """
-        Caso de uso:
-        Registrar demanda y ejecutar matching.
-        """
-
         try:
+            cliente_id = cliente_id or datos.get("cliente_id")
+            if not cliente_id:
+                raise ValueError("No se pudo identificar al cliente que registra la solicitud.")
+            cliente = db.session.get(Usuario, cliente_id)
+            if not cliente or not cliente.activo or not cliente.has_role("CLIENTE"):
+                raise ValueError("El cliente no existe, no está habilitado o no tiene el rol CLIENTE.")
 
-            # El cliente autenticado siempre prevalece sobre cualquier dato enviado.
-            if cliente_id is not None:
-                datos["cliente_id"] = cliente_id
+            requeridos = ("categoria_id", "titulo", "descripcion", "ciudad", "distrito")
+            for campo in requeridos:
+                if not str(datos.get(campo) or "").strip():
+                    raise ValueError("El campo {} es obligatorio.".format(campo))
 
-            # 1. Validar información obligatoria.
+            try:
+                categoria_id = int(datos["categoria_id"])
+            except (TypeError, ValueError):
+                raise ValueError("Selecciona una categoría válida.")
+            categoria = db.session.get(Categoria, categoria_id)
+            if not categoria or not categoria.activo:
+                raise ValueError("La categoría seleccionada no existe o está inactiva.")
 
-            campos = [
-                "cliente_id",
-                "categoria_id",
-                "titulo",
-                "descripcion",
-                "ciudad",
-                "distrito"
-            ]
-
-            for campo in campos:
-
-                if not datos.get(campo):
-                    raise ValueError(
-                        f"El campo {campo} es obligatorio"
-                    )
-
-            # 1.1 Si se eligió un servicio, debe estar activo y pertenecer
-            # a la categoría seleccionada.
-            servicio_id = datos.get("servicio_id")
+            servicio_id = datos.get("servicio_id") or None
             if servicio_id:
                 servicio = db.session.get(Servicio, int(servicio_id))
-                if (
-                    not servicio
-                    or not servicio.activo
-                    or servicio.categoria_id != int(datos["categoria_id"])
-                ):
-                    raise ValueError(
-                        "El servicio seleccionado no pertenece a la categoría o está inactivo."
-                    )
+                if not servicio or not servicio.activo or servicio.categoria_id != categoria_id:
+                    raise ValueError("El servicio seleccionado no corresponde a la categoría.")
+                servicio_id = servicio.id
 
-            # 2. Verificar cliente.
+            latitud = cls._decimal_coordenada(datos.get("latitud"), "La latitud", -90, 90)
+            longitud = cls._decimal_coordenada(datos.get("longitud"), "La longitud", -180, 180)
+            if (latitud is None) != (longitud is None):
+                raise ValueError("Debes registrar latitud y longitud juntas.")
 
-            cliente = db.session.get(
-                Usuario,
-                datos["cliente_id"]
-            )
-
-            if (
-                not cliente
-                or not cliente.activo
-                or not (
-                    cliente.has_role("CLIENTE")
-                    if hasattr(cliente, "has_role")
-                    else cliente.rol == "CLIENTE"
-                )
-            ):
-                raise ValueError(
-                    "El cliente no existe o no está habilitado"
-                )
-
-            # 3. Generar embedding.
-
-            texto = (
-                f"{datos['titulo']}. "
-                f"{datos['descripcion']}"
-            )
-
-            embedding = (
-                EmbeddingService.generar_embedding(texto)
-            )
-
-            # 4. Crear demanda.
-
+            titulo = str(datos["titulo"]).strip()
+            descripcion = str(datos["descripcion"]).strip()
+            embedding = EmbeddingService.generar_embedding("{}. {}".format(titulo, descripcion))
             demanda = Demanda(
-                cliente_id=datos["cliente_id"],
-                categoria_id=datos["categoria_id"],
-                servicio_id=int(servicio_id) if servicio_id else None,
-                titulo=datos["titulo"],
-                descripcion=datos["descripcion"],
-                ciudad=datos["ciudad"],
-                distrito=datos["distrito"],
-                embedding=embedding,
-                estado="EN_MATCHING"
+                cliente_id=cliente.id, categoria_id=categoria_id, servicio_id=servicio_id,
+                titulo=titulo, descripcion=descripcion,
+                departamento=(str(datos.get("departamento") or "Ayacucho").strip() or "Ayacucho"),
+                provincia=(str(datos.get("provincia") or datos["ciudad"]).strip()),
+                ciudad=str(datos["ciudad"]).strip(),
+                distrito=str(datos["distrito"]).strip(), direccion=(datos.get("direccion") or "").strip() or None,
+                referencia=(datos.get("referencia") or "").strip() or None,
+                latitud=latitud, longitud=longitud, embedding=embedding, estado="EN_MATCHING",
             )
-
             db.session.add(demanda)
-
-            # Obtener ID sin realizar commit prematuro.
             db.session.flush()
 
-            # 5. Buscar los tres mejores profesionales.
+            # Un único motor de matching evita que la ruta y el servicio tengan reglas diferentes.
+            prestadores = MatchingService.generar_matches(demanda, limite=10)
+            demanda.estado = "PUBLICADA"
+            db.session.commit()
+            return {"success": True, "demanda_id": demanda.id, "estado": demanda.estado,
+                    "total_prestadores": len(prestadores), "prestadores": prestadores}
+        except Exception:
+            db.session.rollback()
+            raise
 
-            prestadores = cls.buscar_prestadores(
-                embedding=embedding,
-                categoria_id=datos["categoria_id"],
-                ciudad=datos["ciudad"],
-                distrito=datos.get("distrito"),
-                limite=3
-            )
-
-            # 6. Registrar candidatos encontrados.
-
-            from app.models.matching import Matching
-
-            for prestador in prestadores:
-
-                matching = Matching(
-                    demanda_id=demanda.id,
-                    perfil_id=prestador["perfil_id"],
-                    similitud=Decimal(
-                        str(prestador["similitud"])
-                    ),
-                    score=Decimal(
-                        str(prestador["score"])
-                    ),
-                    estado="PENDIENTE"
+    @classmethod
+    def volver_a_buscar_matches(cls, demanda_id, cliente_id=None, limite=10):
+        """Reejecuta matching a petición del cliente sin duplicar coincidencias."""
+        try:
+            
+            demanda = db.session.get(Demanda, demanda_id)
+            if not demanda:
+                raise ValueError("No se encontró la solicitud.")
+            if cliente_id is not None and demanda.cliente_id != cliente_id:
+                raise PermissionError("No tienes permiso para actualizar esta solicitud.")
+            if demanda.estado in {"CANCELADA", "COMPLETADA", "ASIGNADA", "EN_PROCESO"}:
+                raise ValueError("No se pueden buscar prestadores para una solicitud cerrada o ya asignada.")
+ 
+            if demanda.embedding is None or len(demanda.embedding) == 0:
+                demanda.embedding = EmbeddingService.generar_embedding(
+                    "{}. {}".format(demanda.titulo, demanda.descripcion)
                 )
 
-                db.session.add(matching)
-
-            # 7. Actualizar estado.
-
-            if prestadores:
-                demanda.estado = "PUBLICADA"
-            else:
-                demanda.estado = "PUBLICADA"
-
-            # 8. Confirmar transacción.
-
+            candidatos = MatchingService.generar_matches(demanda, limite=limite)
+            demanda.estado = "PUBLICADA"
             db.session.commit()
-
-            return {
-                "success": True,
-                "demanda_id": demanda.id,
-                "estado": demanda.estado,
-                "total_prestadores": len(prestadores),
-                "prestadores": prestadores
-            }
-
+            return {"demanda_id": demanda.id, "total_prestadores": len(candidatos),
+                    "prestadores": candidatos}
         except Exception:
-
             db.session.rollback()
-
             raise
