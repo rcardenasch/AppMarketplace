@@ -11,11 +11,12 @@ from app.models.servicio import Servicio
 from app.models.ubicacion import Ubicacion
 from app.models.auditoria import Auditoria
 from app.models.identidad_oauth import IdentidadOAuth
+from app.models.evento_demanda import EventoDemanda
 
 __all__ = [
     "Rol", "usuario_roles", "Usuario", "Categoria", "Demanda",
     "PerfilProfesional", "Certificacion", "PerfilCategoria", "Matching",
-    "Servicio", "Ubicacion", "Auditoria", "IdentidadOAuth",
+    "Servicio", "Ubicacion", "Auditoria", "IdentidadOAuth", "EventoDemanda"
 ]
 
 

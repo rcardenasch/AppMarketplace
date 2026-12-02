@@ -30,6 +30,7 @@
         {% if current_user.has_role('ADMIN') %}
         <li class="nav-item"><a class="nav-link" href="{{ url_for('admin.dashboard') }}">Dashboard</a></li>
         <li class="nav-item"><a class="nav-link" href="{{ url_for('admin.prestadores') }}">Prestadores</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('flujo.monitoreo_admin') }}"><i class="bi bi-map me-1"></i>Monitoreo</a></li>
         <li class="nav-item"><a class="nav-link" href="{{ url_for('certificaciones.index') }}">Certificaciones</a></li>
         <li class="nav-item"><a class="nav-link" href="{{ url_for('catalogo.categorias') }}">Categorías</a></li>
         <li class="nav-item"><a class="nav-link" href="{{ url_for('servicios.index') }}">Servicios</a></li>
@@ -76,6 +77,7 @@
   {% if current_user.has_role('ADMIN') %}
     <a class="mobile-nav-item {{ 'active' if request.endpoint == 'admin.dashboard' else '' }}" href="{{ url_for('admin.dashboard') }}"><i class="bi bi-speedometer2"></i><span>Inicio</span></a>
     <a class="mobile-nav-item {{ 'active' if request.endpoint == 'admin.prestadores' else '' }}" href="{{ url_for('admin.prestadores') }}"><i class="bi bi-people"></i><span>Prestadores</span></a>
+    <a class="mobile-nav-item {{ 'active' if request.endpoint == 'flujo.monitoreo_admin' else '' }}" href="{{ url_for('flujo.monitoreo_admin') }}"><i class="bi bi-map"></i><span>Mapa</span></a>
     <a class="mobile-nav-item {{ 'active' if request.endpoint == 'certificaciones.index' else '' }}" href="{{ url_for('certificaciones.index') }}"><i class="bi bi-patch-check"></i><span>Certificar</span></a>
     <a class="mobile-nav-item {{ 'active' if request.endpoint == 'servicios.index' else '' }}" href="{{ url_for('servicios.index') }}"><i class="bi bi-grid"></i><span>Servicios</span></a>
   {% elif rol_activo == 'PRESTADOR' %}

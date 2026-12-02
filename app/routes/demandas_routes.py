@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import or_
 
 from app.extensions.database import db
-from app.models import Categoria, Demanda, Matching, Servicio, PerfilProfesional, Usuario, Ubicacion, Rol
+from app.models import Categoria, Demanda, Matching, Servicio, PerfilProfesional, Usuario, Ubicacion, Rol, EventoDemanda
 from app.services.demanda_service import DemandaService
 from app.services.matching_service import MatchingService
 from app.utils.decorators import roles_required
@@ -57,11 +57,7 @@ def nueva_demanda():
             flash("Solicitud publicada. Encontramos {} prestadores compatibles.".format(
                 resultado["total_prestadores"]
             ), "success")
-            return render_template(
-                "demandas/resultado.html",
-                demanda=demanda,
-                matches=resultado["prestadores"],
-            )
+            return redirect(url_for("demandas.ver_matches", demanda_id=demanda.id))
         except ValueError as exc:
             flash(str(exc), "warning")
         except Exception:
@@ -222,7 +218,12 @@ def ver_matches(demanda_id):
     candidatos = []
     for match, perfil, usuario in filas:
         candidatos.append({
+            "matching_id": match.id,
             "nombre": "{} {}".format(usuario.nombres, usuario.apellidos).strip(),
+            "telefono": usuario.telefono or "",
+            "telefono_whatsapp": ("51" + "".join(ch for ch in (usuario.telefono or "") if ch.isdigit())
+                                  if len("".join(ch for ch in (usuario.telefono or "") if ch.isdigit())) == 9
+                                  else "".join(ch for ch in (usuario.telefono or "") if ch.isdigit())),
             "descripcion": perfil.descripcion,
             "ciudad": perfil.ciudad,
             "distrito": perfil.distrito,
@@ -232,7 +233,9 @@ def ver_matches(demanda_id):
             "distancia_km": float(match.distancia_km) if match.distancia_km is not None else None,
             "estado": match.estado,
         })
-    return render_template("demandas/resultado.html", demanda=demanda, matches=candidatos)
+    eventos = (demanda.eventos.order_by(EventoDemanda.created_at.desc()).all()
+               if hasattr(demanda, "eventos") else [])
+    return render_template("demandas/resultado.html", demanda=demanda, matches=candidatos, eventos=eventos)
 
 
 @demandas_bp.get("/mis-oportunidades")
@@ -248,11 +251,18 @@ def mis_oportunidades():
         .join(Demanda, Demanda.id == Matching.demanda_id)
         .filter(
             Matching.perfil_id == perfil.id,
-            Demanda.estado.in_(["PUBLICADA", "EN_MATCHING"]),
-            Matching.estado.in_(["PENDIENTE", "NOTIFICADO"]),
+            Demanda.estado.in_(["PUBLICADA", "EN_MATCHING", "EN_PROCESO"]),
+            Matching.estado.in_(["PENDIENTE", "NOTIFICADO", "PROPUESTO", "ACEPTADO"]),
         )
         .order_by(Matching.score.desc(), Matching.created_at.desc())
         .all()
     )
-    items = [{"match": match, "demanda": demanda} for match, demanda in filas]
-    return render_template("demandas/oportunidades.html", items=items)
+    notificaciones = (EventoDemanda.query.filter_by(destinatario_id=current_user.id)
+                      .order_by(EventoDemanda.created_at.desc()).limit(20).all())
+    items = []
+    for match, demanda in filas:
+        telefono = demanda.cliente.telefono or ""
+        digitos = "".join(ch for ch in telefono if ch.isdigit())
+        whatsapp = ("51" + digitos) if len(digitos) == 9 else digitos
+        items.append({"match": match, "demanda": demanda, "telefono_whatsapp": whatsapp})
+    return render_template("demandas/oportunidades.html", items=items, notificaciones=notificaciones)

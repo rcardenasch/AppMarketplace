@@ -33,11 +33,14 @@
                        name="categoria_id" id="categoria-{{ categoria.id }}"
                        value="{{ categoria.id }}" required>
                 <label class="choice-card category-card h-100" for="categoria-{{ categoria.id }}">
-                  <span class="quality-icon"><i class="{{ categoria.icono or 'bi bi-grid-fill' }}"></i>
+                  <span class="quality-icon"><i class="{{ categoria.icono or 'bi bi-grid-fill' }}"></i></span>
                   <span class="choice-check"><i class="bi bi-check-circle-fill"></i></span>
-                  <strong>{{ categoria.nombre }}</strong>
+                  <strong class="choice-card-title">{{ categoria.nombre }}</strong>
                   <!-- <small class="text-secondary">{{ categoria.descripcion|default('Servicios disponibles en esta categoría.', true) }}</small> -->
+                  
                 </label>
+
+
               </div>
             {% else %}
               <div class="col-12"><div class="alert alert-warning mb-0">No hay categorías activas disponibles.</div></div>
@@ -131,17 +134,19 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 /* Datos preparados por Flask y serializados de forma segura como JSON. */
+/* Servicios agrupados por categoría */
 const SERVICIOS_POR_CATEGORIA = {
 {% for categoria in categorias %}
-  {{ categoria.id | tojson }}: [
-  {% for servicio in categoria.servicios if servicio.activo %}
-    {
-      id: {{ servicio.id | tojson }},
-      nombre: {{ servicio.nombre | tojson }},
-      descripcion: {{ (servicio.descripcion or '') | tojson }}
-    }{% if not loop.last %},{% endif %}
-  {% endfor %}
-  ]{% if not loop.last %},{% endif %}
+    {{ categoria.id | tojson }}: [
+    {% for servicio in categoria.servicios if servicio.activo %}
+        {
+            id: {{ servicio.id | tojson }},
+            nombre: {{ servicio.nombre | tojson }},
+            //descripcion: {{ (servicio.descripcion or '') | tojson }},
+            icono: {{ (servicio.icono or 'bi bi-tools') | tojson }}
+        }{% if not loop.last %},{% endif %}
+    {% endfor %}
+    ]{% if not loop.last %},{% endif %}
 {% endfor %}
 };
 
@@ -159,40 +164,108 @@ document.addEventListener('DOMContentLoaded', () => {
   const val = id => ($(id)?.value || '').trim();
 
   function renderServices(categoryRadio) {
-    const categoryId = String(categoryRadio.value);
-    const categoryName = categoryRadio.closest('.col-12, .col-sm-6, .col-lg-4')?.querySelector('strong')?.textContent.trim()
-      || categoryRadio.labels?.[0]?.querySelector('strong')?.textContent.trim()
-      || categoryRadio.dataset.nombre || 'Categoría seleccionada';
-    $('badge-categoria').textContent = categoryName;
-    $('categoria-error').classList.add('d-none');
-    $('servicio-error').classList.add('d-none');
 
-    const services = SERVICIOS_POR_CATEGORIA[categoryId] || [];
-    serviceContainer.replaceChildren();
+      const categoryId = String(categoryRadio.value);
 
-    if (!services.length) {
-      const col = document.createElement('div'); col.className = 'col-12';
-      const alert = document.createElement('div'); alert.className = 'alert alert-info mb-0';
-      alert.textContent = 'Esta categoría todavía no tiene servicios específicos registrados. Puedes describir lo que necesitas en los campos siguientes.';
-      col.appendChild(alert); serviceContainer.appendChild(col);
-      return;
-    }
+      const categoryName =
+          categoryRadio.labels?.[0]
+              ?.querySelector('strong')
+              ?.textContent.trim() || 'Categoría seleccionada';
 
-    services.forEach(service => {
-      const col = document.createElement('div'); col.className = 'col-12 col-md-6';
-      const input = document.createElement('input');
-      input.type = 'radio'; input.name = 'servicio_id'; input.value = service.id;
-      input.id = `servicio-${service.id}`; input.className = 'visually-hidden service-radio'; input.required = true;
-      const label = document.createElement('label'); label.className = 'choice-card service-card h-100'; label.htmlFor = input.id;
-      const top = document.createElement('span'); top.className = 'd-flex align-items-center justify-content-between mb-2';
-      const icon = document.createElement('i'); icon.className = 'bi bi-tools fs-4 text-primary';
-      const check = document.createElement('i'); check.className = 'bi bi-check-circle-fill choice-check';
-      top.append(icon, check);
-      const title = document.createElement('strong'); title.textContent = service.nombre;
-      label.append(top, title);
-      if (service.descripcion) { const desc = document.createElement('small'); desc.className = 'text-secondary mt-1'; desc.textContent = service.descripcion; label.append(desc); }
-      col.append(input, label); serviceContainer.appendChild(col);
-    });
+      $('badge-categoria').textContent = categoryName;
+
+      $('categoria-error').classList.add('d-none');
+      $('servicio-error').classList.add('d-none');
+
+      const services = SERVICIOS_POR_CATEGORIA[categoryId] || [];
+
+      // Limpiar servicios anteriores
+      serviceContainer.replaceChildren();
+
+      if (!services.length) {
+
+          const col = document.createElement('div');
+          col.className = 'col-12';
+
+          const alert = document.createElement('div');
+          alert.className = 'alert alert-info mb-0';
+
+          alert.textContent =
+              'Esta categoría todavía no tiene servicios específicos registrados. Puedes describir lo que necesitas en los campos siguientes.';
+
+          col.appendChild(alert);
+          serviceContainer.appendChild(col);
+
+          return;
+      }
+
+      services.forEach(service => {
+
+          const col = document.createElement('div');
+          col.className = 'col-12 col-md-6 col-lg-4';
+
+          // Radio de selección
+          const input = document.createElement('input');
+
+          input.type = 'radio';
+          input.name = 'servicio_id';
+          input.value = service.id;
+          input.id = `servicio-${service.id}`;
+          input.className = 'visually-hidden service-radio';
+          input.required = true;
+
+          // Tarjeta
+          const label = document.createElement('label');
+
+          label.className = 'choice-card service-card h-100';
+          label.htmlFor = input.id;
+
+          // Contenedor del icono
+          const iconContainer = document.createElement('span');
+          iconContainer.className = 'choice-card-icon';
+
+          // Icono personalizado del servicio
+          const icon = document.createElement('i');
+
+          icon.className = service.icono || 'bi bi-tools';
+
+          iconContainer.appendChild(icon);
+
+          // Indicador de selección
+          const check = document.createElement('span');
+
+          check.className = 'choice-check';
+
+          const checkIcon = document.createElement('i');
+          checkIcon.className = 'bi bi-check-circle-fill';
+
+          check.appendChild(checkIcon);
+
+          // Nombre del servicio
+          const title = document.createElement('strong');
+
+          title.textContent = service.nombre;
+
+          // Descripción
+          label.appendChild(iconContainer);
+          label.appendChild(check);
+          label.appendChild(title);
+
+          if (service.descripcion) {
+
+              const desc = document.createElement('small');
+
+              desc.className = 'text-secondary';
+              desc.textContent = service.descripcion;
+
+              label.appendChild(desc);
+          }
+
+          col.appendChild(input);
+          col.appendChild(label);
+
+          serviceContainer.appendChild(col);
+      });
   }
 
   document.querySelectorAll('input[name="categoria_id"]').forEach(radio => {

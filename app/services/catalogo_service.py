@@ -163,7 +163,10 @@ class CatalogoService:
         servicio.categoria_id = categoria.id
         servicio.nombre = nombre
         servicio.descripcion = (datos.get("descripcion") or "").strip() or None
-        servicio.icono = (datos.get("icono") or "").strip() or None
+        icono = (datos.get("icono") or "").strip()
+        if icono and (len(icono) > 100 or not re.fullmatch(r"bi(?:\s+bi-[a-z0-9-]+)?", icono)):
+            raise ValueError("El icono debe ser una clase válida de Bootstrap Icons, por ejemplo: bi bi-tools.")
+        servicio.icono = icono or "bi bi-grid"
         servicio.precio_referencial = precio
         servicio.activo = bool(datos.get("activo", True))
         servicio.requiere_certificacion = bool(datos.get("requiere_certificacion", False))

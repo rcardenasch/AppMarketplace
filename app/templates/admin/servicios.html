@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Servicios | Administración{% endblock %}
 {% block content %}
+<style>.service-icon-preview{width:42px;height:42px;display:inline-flex;align-items:center;justify-content:center;border-radius:12px;background:#eef2ff;color:#263b8b;flex:0 0 42px}.service-icon-preview i{font-size:1.35rem}</style>
 <div class="page-heading">
   <div><span class="eyebrow">CATÁLOGO</span><h2>Servicios</h2>
     <p>Administra los servicios asociados a cada categoría del marketplace.</p></div>
@@ -36,7 +37,7 @@
       <tbody id="servicesBody">
       {% for s in servicios %}
       <tr id="service-row-{{ s.id }}" data-id="{{ s.id }}" data-category="{{ s.categoria_id }}" data-active="{{ 'true' if s.activo else 'false' }}" data-requires-cert="{{ 'true' if s.requiere_certificacion else 'false' }}">
-        <td><div class="fw-semibold service-name">{{ s.nombre }}</div><small class="text-secondary service-description">{{ s.descripcion or '' }}</small></td>
+        <td><div class="d-flex align-items-center gap-3"><span class="service-icon-preview"><i class="{{ s.icono or 'bi bi-grid' }} service-icon"></i></span><div><div class="fw-semibold service-name">{{ s.nombre }}</div><small class="text-secondary service-description">{{ s.descripcion or '' }}</small></div></div></td>
         <td class="service-category">{{ s.categoria.nombre }}</td>
         <td class="service-price">{{ 'S/ %.2f'|format(s.precio_referencial) if s.precio_referencial is not none else 'A cotizar' }}</td>
         <td class="service-certification"><span class="badge {{ 'text-bg-warning' if s.requiere_certificacion else 'text-bg-light text-dark' }}">{{ 'Obligatoria' if s.requiere_certificacion else 'No obligatoria' }}</span></td>
@@ -128,9 +129,6 @@
             </div>
           </div>
 
-          <div class="row g-2 align-items-center">
-          <div class="mb-3"><label class="form-label" for="serviceDescription">Descripción</label>
-            <textarea class="form-control" id="serviceDescription" rows="3" placeholder="Describe brevemente el servicio"></textarea></div>
           <div class="mb-3"><label class="form-label" for="servicePrice">Precio referencial (S/)</label>
             <input class="form-control" id="servicePrice" type="number" min="0" step="0.01" placeholder="Opcional"></div>
           <div class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" id="serviceRequiresCertification">
@@ -165,6 +163,15 @@ document.addEventListener('DOMContentLoaded', () => {
   const $ = id => document.getElementById(id);
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
+  function previewIcon(value) {
+    const icon = (value || 'bi bi-grid').trim();
+    $('iconPreview').innerHTML = `<i class="${esc(icon)} fs-4"></i>`;
+  }
+  $('serviceIcon').addEventListener('input', () => previewIcon($('serviceIcon').value));
+  $('clearIcon').addEventListener('click', () => { $('serviceIcon').value = ''; previewIcon(''); });
+  document.querySelectorAll('.icon-preset').forEach(button => button.addEventListener('click', () => {
+    $('serviceIcon').value = button.dataset.icon || ''; previewIcon($('serviceIcon').value);
+  }));
 
   function payloadFromForm() {
     return {
@@ -184,7 +191,8 @@ document.addEventListener('DOMContentLoaded', () => {
     $('serviceModalTitle').textContent = item ? 'Editar servicio' : 'Nuevo servicio';
     $('serviceCategory').value = item?.categoria_id || '';
     $('serviceName').value = item?.nombre || '';
-    $('serviceIcon').value = item?.icono || '';
+    $('serviceIcon').value = item?.icono || 'bi bi-grid';
+    previewIcon($('serviceIcon').value);
     $('serviceDescription').value = item?.descripcion || '';
     $('servicePrice').value = item?.precio_referencial || '';
     $('serviceActive').checked = item ? !!item.activo : true;
@@ -208,8 +216,7 @@ document.addEventListener('DOMContentLoaded', () => {
       throw new Error('El servidor guardó el servicio, pero no devolvió su identificador. Verifica la respuesta JSON de /admin/servicios/.');
     }
     return `<tr id="service-row-${s.id}" data-id="${s.id}" data-category="${s.categoria_id}" data-active="${s.activo}" data-requires-cert="${s.requiere_certificacion}">
-      <td><div class="fw-semibold service-name">${esc(s.nombre)}</div><small class="text-secondary service-description">${esc(s.descripcion)}</small></td>
-      <td><img src="${esc(s.icono)}" alt="Icono" class="img-fluid" style="max-height: 50px;"></td>
+      <td><div class="d-flex align-items-center gap-3"><span class="service-icon-preview"><i class="${esc(s.icono || 'bi bi-grid')} service-icon"></i></span><div><div class="fw-semibold service-name">${esc(s.nombre)}</div><small class="text-secondary service-description">${esc(s.descripcion)}</small></div></div></td>
       <td class="service-category">${esc(s.categoria)}</td>
       <td class="service-price">${s.precio_referencial !== '' && s.precio_referencial !== null ? 'S/ ' + Number(s.precio_referencial).toFixed(2) : 'A cotizar'}</td>
       <td class="service-certification"><span class="badge ${s.requiere_certificacion ? 'text-bg-warning':'text-bg-light text-dark'}">${s.requiere_certificacion?'Obligatoria':'No obligatoria'}</span></td>
@@ -262,7 +269,7 @@ document.addEventListener('DOMContentLoaded', () => {
         id: row.dataset.id, categoria_id: row.dataset.category,
         nombre: row.querySelector('.service-name').textContent,
         descripcion: row.querySelector('.service-description').textContent,
-        icono: row.querySelector('.service-icon').src,
+        icono: row.querySelector('.service-icon').className.replace(' service-icon',''),
         precio_referencial: row.querySelector('.service-price').textContent.replace('S/','').trim() === 'A cotizar' ? '' : row.querySelector('.service-price').textContent.replace('S/','').trim(),
         activo: row.dataset.active === 'true',
         requiere_certificacion: row.dataset.requiresCert === 'true'

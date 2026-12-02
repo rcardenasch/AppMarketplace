@@ -854,6 +854,43 @@ WHERE NOT EXISTS (
     SELECT 1 FROM ubicaciones u WHERE u.perfil_id = p.id
 );
 
+----------
+
+-- Marketplace: iconos de catálogo, flujo de propuestas y monitoreo operativo
+-- Ejecutar una sola vez sobre PostgreSQL. Respalda la BD antes de aplicar.
+
+ALTER TABLE servicios
+    ADD COLUMN IF NOT EXISTS icono VARCHAR(100);
+
+UPDATE servicios
+SET icono = 'bi bi-grid'
+WHERE icono IS NULL OR BTRIM(icono) = '';
+
+CREATE TABLE IF NOT EXISTS eventos_demanda (
+    id BIGSERIAL PRIMARY KEY,
+    demanda_id BIGINT NOT NULL REFERENCES demandas(id) ON DELETE CASCADE,
+    matching_id BIGINT NULL REFERENCES matches(id) ON DELETE SET NULL,
+    remitente_id BIGINT NOT NULL REFERENCES usuarios(id),
+    destinatario_id BIGINT NOT NULL REFERENCES usuarios(id),
+    tipo VARCHAR(30) NOT NULL DEFAULT 'MENSAJE',
+    mensaje TEXT NOT NULL,
+    leido BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS ix_eventos_demanda_demanda_id
+    ON eventos_demanda(demanda_id);
+CREATE INDEX IF NOT EXISTS ix_eventos_demanda_matching_id
+    ON eventos_demanda(matching_id);
+CREATE INDEX IF NOT EXISTS ix_eventos_demanda_destinatario_leido
+    ON eventos_demanda(destinatario_id, leido);
+CREATE INDEX IF NOT EXISTS ix_eventos_demanda_created_at
+    ON eventos_demanda(created_at DESC);
+
+-- Estados usados en matches: PENDIENTE, NOTIFICADO, PROPUESTO, ACEPTADO.
+-- Estados usados en demandas: PUBLICADA, EN_MATCHING, EN_PROCESO,
+-- COMPLETADA, CANCELADA. No se fuerza CHECK para conservar compatibilidad
+-- con estados históricos del sistema.
 
 
 
@@ -864,6 +901,7 @@ select * from perfil_categorias;
 select * from servicios;
 select * from demandas;
 select * from matches;
+select * from eventos_demanda;
 select * from ubicaciones;
 select * from categorias;
 select * from certificaciones;
