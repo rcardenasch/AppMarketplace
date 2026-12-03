@@ -19,7 +19,7 @@ def _home_for(user):
         rol_activo = user.rol
     if rol_activo == "PRESTADOR" and user.has_role("PRESTADOR"):
         return url_for("prestadores.mi_perfil")
-    return url_for("catalogo.catalogo_publico")
+    return url_for("demandas.nueva_demanda")
 
 
 def _google_client():

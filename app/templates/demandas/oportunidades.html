@@ -2,18 +2,23 @@
 {% block title %}Oportunidades | Marketplace{% endblock %}
 {% block content %}
 <div class="container py-4">
-  <div class="mb-4"><span class="eyebrow">PANEL DEL PRESTADOR</span><h2 class="fw-bold mb-1">Oportunidades de trabajo</h2><p class="text-secondary">Revisa la solicitud, consulta detalles o manifiesta tu interés. El teléfono del cliente se habilita cuando confirme tu propuesta.</p></div>
-  {% if notificaciones %}<div class="card border-0 shadow-sm mb-4"><div class="card-body"><h5 class="fw-bold"><i class="bi bi-bell me-2"></i>Notificaciones recientes</h5>{% for aviso in notificaciones %}<div class="border-top py-2"><div class="d-flex justify-content-between gap-2"><strong>{{ aviso.tipo|title }}</strong><small class="text-secondary">{{ aviso.created_at.strftime('%d/%m/%Y %H:%M') }}</small></div><div>{{ aviso.mensaje }}</div></div>{% endfor %}</div></div>{% endif %}
+  <div class="mb-4"><span class="eyebrow">PANEL DEL PRESTADOR</span><h2 class="fw-bold mb-1">Oportunidades de trabajo</h2><p class="text-secondary">Ofertas recientes compatibles con tus especialidades.</p></div>
+  <form method="get" class="panel-card mb-4">
+    <div class="row g-2 align-items-end">
+      <div class="col-md-4"><label class="form-label small">Categoría</label><select class="form-select" name="categoria_id"><option value="">Todas las categorías</option>{% for c in categorias %}<option value="{{ c.id }}" {{ 'selected' if filtros.categoria_id|string == c.id|string else '' }}>{{ c.nombre }}</option>{% endfor %}</select></div>
+      <div class="col-md-3"><label class="form-label small">Desde</label><input class="form-control" type="date" name="fecha_desde" value="{{ filtros.fecha_desde }}"></div>
+      <div class="col-md-3"><label class="form-label small">Hasta</label><input class="form-control" type="date" name="fecha_hasta" value="{{ filtros.fecha_hasta }}"></div>
+      <div class="col-md-2 d-flex gap-2"><button class="btn btn-primary flex-grow-1"><i class="bi bi-search"></i></button><a class="btn btn-outline-secondary" href="{{ url_for('demandas.mis_oportunidades') }}"><i class="bi bi-x-lg"></i></a></div>
+    </div>
+  </form>
   {% if items %}<div class="row g-3">{% for item in items %}{% set d=item.demanda %}{% set m=item.match %}
   <div class="col-lg-6"><article class="card border-0 shadow-sm h-100"><div class="card-body p-4">
     <div class="d-flex justify-content-between gap-2"><div><span class="badge text-bg-primary">{{ d.servicio.nombre if d.servicio else d.categoria.nombre }}</span><h5 class="fw-bold mt-2">{{ d.titulo }}</h5></div><span class="badge text-bg-info align-self-start">{{ '%.0f'|format((m.score or 0)*100) }}% compatible</span></div>
-    <p>{{ d.descripcion }}</p><div class="small text-secondary mb-3"><i class="bi bi-geo-alt"></i> {{ d.distrito }}, {{ d.ciudad }}{% if m.distancia_km is not none %} · {{ m.distancia_km }} km{% endif %}</div>
+    <p>{{ d.descripcion }}</p><div class="small text-secondary mb-2">{{ d.created_at.strftime("%d/%m/%Y %H:%M") if d.created_at else "" }}</div><div class="small text-secondary mb-3"><i class="bi bi-geo-alt"></i> {{ d.distrito }}, {{ d.ciudad }}{% if m.distancia_km is not none %} · {{ m.distancia_km }} km{% endif %}</div>
     <div class="d-flex flex-wrap gap-2">
-      {% if m.estado == 'ACEPTADO' %}<span class="badge text-bg-success">Cliente te confirmó</span>
-      {% elif m.estado == 'PROPUESTO' %}<span class="badge text-bg-warning">Interés enviado · Esperando al cliente</span>
-      {% else %}
-      <button class="btn btn-sm btn-primary btn-propose" data-id="{{ m.id }}"><i class="bi bi-hand-thumbs-up me-1"></i>Me interesa</button>
-      <button class="btn btn-sm btn-outline-primary btn-ask" data-id="{{ m.id }}"><i class="bi bi-chat-dots me-1"></i>Pedir más detalles</button>
+      <button class="btn btn-sm btn-outline-primary btn-open-chat position-relative" data-id="{{ m.id }}" aria-label="Abrir conversación" title="Abrir conversación"><i class="bi bi-three-dots"></i>{% if item.no_leidos %}<span class="chat-unread-dot">{{ item.no_leidos }}</span>{% endif %}</button>
+      {% if m.estado == 'ACEPTADO' %}<span class="badge text-bg-success">Cliente te confirmó</span><button class="btn btn-sm btn-outline-danger btn-cancel-service" data-id="{{ m.id }}"><i class="bi bi-x-circle me-1"></i>Cancelar servicio</button>
+      {% elif m.estado == 'PROPUESTO' %}<span class="badge text-bg-warning">Esperando confirmación del cliente</span>
       {% endif %}
       {% if m.estado == 'ACEPTADO' and d.cliente.telefono %}
       <a class="btn btn-sm btn-success" href="tel:{{ d.cliente.telefono|replace(' ','') }}"><i class="bi bi-telephone me-1"></i>Llamar</a>
@@ -25,19 +30,47 @@
 </div>
 {% endblock %}
 {% block scripts %}
+<div class="modal fade" id="providerChatModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered modal-lg"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">Conversación con el cliente</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><div id="providerChatMessages" class="chat-messages border rounded p-3 mb-3"></div><textarea id="providerChatInput" class="form-control mb-2" rows="2" maxlength="2000" placeholder="Escribe un mensaje..."></textarea><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><label class="btn btn-sm btn-outline-secondary mb-0"><i class="bi bi-paperclip"></i> Adjuntar archivo<input id="providerChatFile" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf" hidden></label><small class="text-secondary" id="providerChatFileName">JPG, PNG, WEBP o PDF · Máx. 8 MB</small></div></div><div class="modal-footer"><button class="btn btn-primary" id="providerChatSend">Enviar</button></div></div></div></div>
 <script>
-async function pollNotifications(){
- try{const r=await fetch('/notificaciones/api',{headers:{Accept:'application/json'}});const d=await r.json();if(d.ok&&d.notificaciones.length){for(const n of d.notificaciones)await showAlert('info',n.mensaje);}}
- catch(_){}
+let providerChatId=null;const providerChatEl=document.getElementById('providerChatModal');const providerChat=new bootstrap.Modal(providerChatEl);let providerChatPolling=null;
+providerChatEl.addEventListener('shown.bs.modal',()=>{refreshProviderChat();providerChatPolling=setInterval(()=>refreshProviderChat().catch(()=>{}),4000);});
+providerChatEl.addEventListener('hidden.bs.modal',()=>{if(providerChatPolling)clearInterval(providerChatPolling);providerChatPolling=null;});
+function safeChat(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+async function refreshProviderChat(){
+ const {response,data}=await apiFetch(`/matches/${providerChatId}/mensajes`);
+ if(!response.ok||!data.ok)throw Error(data.message||'No se pudo cargar el chat.');
+ document.getElementById('providerChatMessages').innerHTML=data.mensajes.map(m=>{
+  const file=m.archivo_url?`<div class="mt-2"><a class="chat-attachment" href="${m.archivo_url}" target="_blank" rel="noopener"><i class="bi bi-paperclip"></i> ${safeChat(m.archivo_nombre||'Archivo adjunto')}</a></div>`:'';
+  const read=m.es_mio?`<span class="chat-read">${m.leido?'✓✓ Leído':'✓ Enviado'}</span>`:'';
+  return `<div class="chat-row ${m.es_mio?'mine':''}"><div class="small text-secondary mb-1">${safeChat(m.es_mio?'Tú':m.remitente)} · ${safeChat(m.fecha)}</div><div class="chat-bubble">${safeChat(m.mensaje)}${file}</div>${read}</div>`;
+ }).join('')||'<p class="text-secondary">Aún no hay mensajes. Inicia la conversación.</p>';
+ document.getElementById('providerChatMessages').scrollTop=999999;
 }
-pollNotifications();setInterval(pollNotifications,25000);
-document.querySelectorAll('.btn-propose').forEach(b=>b.addEventListener('click',async()=>{
- b.disabled=true; try{const {response,data}=await apiFetch(`/matches/${b.dataset.id}/proponer`,{method:'POST'});if(!response.ok||!data.ok)throw Error(data.message);await showAlert('success',data.message);location.reload();}catch(e){showAlert('error',e.message);b.disabled=false;}
-}));
-document.querySelectorAll('.btn-ask').forEach(b=>b.addEventListener('click',async()=>{
- const {value}=await Swal.fire({title:'Solicitar más detalles',input:'textarea',inputLabel:'¿Qué necesitas aclarar con el cliente?',inputPlaceholder:'Ej. ¿Qué tipo de instalación requiere? ¿Tiene fotos o medidas?',inputAttributes:{maxlength:1000},showCancelButton:true,confirmButtonText:'Enviar consulta',cancelButtonText:'Cancelar',inputValidator:v=>!v||v.trim().length<5?'Escribe una consulta más detallada.':undefined});
- if(!value)return; b.disabled=true;
- try{const {response,data}=await apiFetch(`/matches/${b.dataset.id}/consultar`,{method:'POST',body:JSON.stringify({mensaje:value})});if(!response.ok||!data.ok)throw Error(data.message);await showAlert('success',data.message);}catch(e){showAlert('error',e.message);}finally{b.disabled=false;}
-}));
+document.querySelectorAll('.btn-open-chat').forEach(b=>b.addEventListener('click',async()=>{providerChatId=b.dataset.id;try{await refreshProviderChat();providerChat.show();}catch(e){showAlert('error',e.message);}}));
+document.getElementById('providerChatFile')?.addEventListener('change',e=>{document.getElementById('providerChatFileName').textContent=e.target.files[0]?.name||'JPG, PNG, WEBP o PDF · Máx. 8 MB';});
+document.getElementById('providerChatSend')?.addEventListener('click',async()=>{
+ const input=document.getElementById('providerChatInput'),file=document.getElementById('providerChatFile').files[0];
+ if(!input.value.trim()&&!file)return;
+ const form=new FormData();form.append('mensaje',input.value.trim());if(file)form.append('archivo',file);
+ const {response,data}=await apiFetch(`/matches/${providerChatId}/mensajes`,{method:'POST',body:form});
+ if(!response.ok||!data.ok)return showAlert('error',data.message||'No se pudo enviar.');
+ input.value='';document.getElementById('providerChatFile').value='';document.getElementById('providerChatFileName').textContent='JPG, PNG, WEBP o PDF · Máx. 8 MB';
+ await refreshProviderChat();
+});
+document.querySelectorAll('.btn-cancel-service').forEach(b=>b.addEventListener('click',async()=>{const {value,isConfirmed}=await Swal.fire({title:'Cancelar servicio',input:'textarea',inputLabel:'Motivo de la cancelación',inputPlaceholder:'Explica brevemente el motivo...',showCancelButton:true,confirmButtonText:'Cancelar servicio',cancelButtonText:'Volver',inputValidator:v=>!v||v.trim().length<5?'Indica un motivo de al menos 5 caracteres.':undefined});if(!isConfirmed)return;b.disabled=true;try{const {response,data}=await apiFetch(`/matches/${b.dataset.id}/cancelar-servicio`,{method:'POST',body:JSON.stringify({motivo:value})});if(!response.ok||!data.ok)throw Error(data.message);await showAlert('success',data.message);location.reload();}catch(e){await showAlert('error',e.message);b.disabled=false;}}));
+
+async function actualizarGlobosChat(){
+ try{
+  const {response,data}=await apiFetch('/api/mensajes/no-leidos');
+  if(!response.ok||!data.ok)return;
+  document.querySelectorAll('.btn-open-chat').forEach(btn=>{
+   const count=Number(data.conteos?.[btn.dataset.id]||0);
+   let bubble=btn.querySelector('.chat-unread-dot');
+   if(count>0){if(!bubble){bubble=document.createElement('span');bubble.className='chat-unread-dot';btn.appendChild(bubble);}bubble.textContent=count;}
+   else if(bubble)bubble.remove();
+  });
+ }catch(_){}
+}
+actualizarGlobosChat();setInterval(actualizarGlobosChat,5000);
 </script>
 {% endblock %}

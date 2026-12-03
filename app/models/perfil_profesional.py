@@ -41,6 +41,10 @@ class PerfilProfesional(db.Model):
         secondary="perfil_categorias",
         back_populates="perfiles"
     )
+    servicios_asociados = db.relationship(
+        "PerfilServicio", backref="perfil", cascade="all, delete-orphan",
+        order_by="PerfilServicio.id"
+    )
     certificaciones = db.relationship(
         "Certificacion",
         back_populates="perfil",

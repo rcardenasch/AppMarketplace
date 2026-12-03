@@ -1,4 +1,5 @@
 from typing import Optional
+from datetime import datetime
 
 from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
@@ -71,13 +72,80 @@ def nueva_demanda():
 @roles_required("CLIENTE")
 def mis_solicitudes():
     from sqlalchemy import func
+    from datetime import timedelta
     resumen = (db.session.query(Matching.demanda_id, func.count(Matching.id).label("total"))
                .group_by(Matching.demanda_id).subquery())
-    filas = (db.session.query(Demanda, func.coalesce(resumen.c.total, 0).label("total_matches"))
+    query = (db.session.query(Demanda, func.coalesce(resumen.c.total, 0).label("total_matches"))
              .outerjoin(resumen, resumen.c.demanda_id == Demanda.id)
-             .filter(Demanda.cliente_id == current_user.id)
-             .order_by(Demanda.created_at.desc()).all())
-    return render_template("demandas/mis_solicitudes.html", solicitudes=filas)
+             .filter(Demanda.cliente_id == current_user.id))
+    categoria_id = request.args.get("categoria_id", type=int)
+    fecha_desde, fecha_hasta = request.args.get("fecha_desde"), request.args.get("fecha_hasta")
+    if categoria_id:
+        query = query.filter(Demanda.categoria_id == categoria_id)
+    try:
+        if fecha_desde:
+            query = query.filter(Demanda.created_at >= datetime.strptime(fecha_desde, "%Y-%m-%d"))
+        if fecha_hasta:
+            query = query.filter(Demanda.created_at < datetime.strptime(fecha_hasta, "%Y-%m-%d") + timedelta(days=1))
+    except ValueError:
+        flash("El rango de fechas no es válido.", "warning")
+    filas = query.order_by(Demanda.created_at.desc()).all()
+    categorias = Categoria.query.filter_by(activo=True).order_by(Categoria.nombre).all()
+    return render_template("demandas/mis_solicitudes.html", solicitudes=filas, categorias=categorias,
+                           filtros={"categoria_id": categoria_id or "", "fecha_desde": fecha_desde or "",
+                                    "fecha_hasta": fecha_hasta or ""})
+
+
+@demandas_bp.post("/<int:demanda_id>/cancelar")
+@login_required
+@roles_required("CLIENTE")
+def cancelar_demanda(demanda_id):
+    demanda = db.session.get(Demanda, demanda_id)
+    if not demanda or demanda.cliente_id != current_user.id:
+        return jsonify(ok=False, message="No se encontró la demanda o no tienes permiso."), 404
+    if demanda.estado not in ("PUBLICADA", "EN_MATCHING", "EN_PROCESO"):
+        return jsonify(ok=False, message="Esta demanda ya está cerrada y no se puede cancelar."), 409
+    motivo = ((request.get_json(silent=True) or {}).get("motivo") or "Cancelada por el cliente").strip()
+    if demanda.estado == "EN_PROCESO":
+        aceptado = Matching.query.filter_by(demanda_id=demanda.id, estado="ACEPTADO").first()
+        if aceptado:
+            perfil = db.session.get(PerfilProfesional, aceptado.perfil_id)
+            if perfil:
+                db.session.add(EventoDemanda(demanda_id=demanda.id, matching_id=aceptado.id,
+                    remitente_id=current_user.id, destinatario_id=perfil.usuario_id,
+                    tipo="CANCELACION_CLIENTE", mensaje="El cliente canceló la demanda. " + motivo))
+    demanda.estado = "CANCELADA"
+    for match in Matching.query.filter_by(demanda_id=demanda.id).all():
+        if match.estado != "ACEPTADO":
+            match.estado = "CANCELADO"
+        elif match.estado == "ACEPTADO":
+            match.estado = "CANCELADO_CLIENTE"
+    db.session.commit()
+    return jsonify(ok=True, message="Demanda cancelada correctamente.")
+
+
+from functools import lru_cache
+
+
+@lru_cache(maxsize=512)
+def _embedding_catalogo(texto):
+    from app.services.embedding_service import EmbeddingService
+    return tuple(EmbeddingService.generar_embedding(texto))
+
+
+@demandas_bp.post("/api/clasificar-necesidad")
+@login_required
+@roles_required("CLIENTE")
+def clasificar_necesidad():
+    """Sugiere categoría/servicio solo si la confianza supera el umbral."""
+    texto = (request.get_json(silent=True) or {}).get("texto", "").strip()
+    try:
+        from app.services.clasificador_service import ClasificadorService
+        sugerencias = ClasificadorService.sugerir(texto, limite=1)
+    except Exception:
+        current_app.logger.exception("No se pudo clasificar la necesidad")
+        sugerencias = []
+    return jsonify(ok=True, sugerencia=sugerencias[0] if sugerencias else None)
 
 
 @demandas_bp.post("/")
@@ -232,37 +300,51 @@ def ver_matches(demanda_id):
             "score": float(match.score or 0),
             "distancia_km": float(match.distancia_km) if match.distancia_km is not None else None,
             "estado": match.estado,
+            "no_leidos": EventoDemanda.query.filter_by(
+                matching_id=match.id, destinatario_id=current_user.id, leido=False
+            ).filter(EventoDemanda.tipo.in_(["MENSAJE", "CONSULTA"])).count(),
         })
-    eventos = (demanda.eventos.order_by(EventoDemanda.created_at.desc()).all()
-               if hasattr(demanda, "eventos") else [])
-    return render_template("demandas/resultado.html", demanda=demanda, matches=candidatos, eventos=eventos)
+    return render_template("demandas/resultado.html", demanda=demanda, matches=candidatos)
 
 
 @demandas_bp.get("/mis-oportunidades")
 @login_required
 @roles_required("PRESTADOR")
 def mis_oportunidades():
+    from datetime import timedelta
     perfil = current_user.perfil_profesional
     if perfil is None:
         flash("Completa primero tu perfil profesional.", "warning")
         return redirect(url_for("auth.gestionar_roles"))
-    filas = (
-        db.session.query(Matching, Demanda)
+    query = (db.session.query(Matching, Demanda)
         .join(Demanda, Demanda.id == Matching.demanda_id)
-        .filter(
-            Matching.perfil_id == perfil.id,
+        .filter(Matching.perfil_id == perfil.id,
             Demanda.estado.in_(["PUBLICADA", "EN_MATCHING", "EN_PROCESO"]),
-            Matching.estado.in_(["PENDIENTE", "NOTIFICADO", "PROPUESTO", "ACEPTADO"]),
-        )
-        .order_by(Matching.score.desc(), Matching.created_at.desc())
-        .all()
-    )
-    notificaciones = (EventoDemanda.query.filter_by(destinatario_id=current_user.id)
-                      .order_by(EventoDemanda.created_at.desc()).limit(20).all())
+            Matching.estado.in_(["PENDIENTE", "NOTIFICADO", "PROPUESTO", "ACEPTADO"])))
+    categoria_id = request.args.get("categoria_id", type=int)
+    fecha_desde, fecha_hasta = request.args.get("fecha_desde"), request.args.get("fecha_hasta")
+    if categoria_id:
+        query = query.filter(Demanda.categoria_id == categoria_id)
+    try:
+        if fecha_desde:
+            query = query.filter(Demanda.created_at >= datetime.strptime(fecha_desde, "%Y-%m-%d"))
+        if fecha_hasta:
+            query = query.filter(Demanda.created_at < datetime.strptime(fecha_hasta, "%Y-%m-%d") + timedelta(days=1))
+    except ValueError:
+        flash("El rango de fechas no es válido.", "warning")
+    filas = query.order_by(Demanda.created_at.desc(), Matching.created_at.desc()).all()
     items = []
     for match, demanda in filas:
         telefono = demanda.cliente.telefono or ""
         digitos = "".join(ch for ch in telefono if ch.isdigit())
         whatsapp = ("51" + digitos) if len(digitos) == 9 else digitos
-        items.append({"match": match, "demanda": demanda, "telefono_whatsapp": whatsapp})
-    return render_template("demandas/oportunidades.html", items=items, notificaciones=notificaciones)
+        no_leidos = EventoDemanda.query.filter_by(
+            matching_id=match.id, destinatario_id=current_user.id, leido=False
+        ).filter(EventoDemanda.tipo.in_(["MENSAJE", "CONSULTA"])).count()
+        items.append({"match": match, "demanda": demanda, "telefono_whatsapp": whatsapp,
+                      "no_leidos": no_leidos})
+    categorias = Categoria.query.filter_by(activo=True).order_by(Categoria.nombre).all()
+    return render_template("demandas/oportunidades.html", items=items, categorias=categorias,
+                           filtros={"categoria_id": categoria_id or "", "fecha_desde": fecha_desde or "",
+                                    "fecha_hasta": fecha_hasta or ""})
+

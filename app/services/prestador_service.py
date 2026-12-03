@@ -1,7 +1,7 @@
 from sqlalchemy import or_
 from sqlalchemy.orm import joinedload
 from app.extensions.database import db
-from app.models import Usuario, PerfilProfesional, Categoria, Certificacion, Rol
+from app.models import Usuario, PerfilProfesional, Categoria, Servicio, PerfilServicio, Certificacion, Rol, Ubicacion
 from app.services.auditoria_service import AuditoriaService
 
 
@@ -52,11 +52,30 @@ class PrestadorService:
             raise ValueError("Los años de experiencia deben estar entre 0 y 60.")
         if not str(ciudad).strip():
             raise ValueError("La ciudad es obligatoria.")
+        if len(str(descripcion or "").strip()) < 20:
+            raise ValueError("La descripción profesional debe tener al menos 20 caracteres.")
+
+        servicio_ids = datos.get("servicio_ids", [])
+        if not isinstance(servicio_ids, list):
+            raise ValueError("La lista de servicios seleccionados no es válida.")
+        try:
+            ids_servicios = list(dict.fromkeys(int(value) for value in servicio_ids))
+        except (TypeError, ValueError):
+            raise ValueError("Uno de los servicios seleccionados no es válido.")
+        if not ids_servicios:
+            raise ValueError("Selecciona al menos un servicio que puedas realizar.")
+        servicios = Servicio.query.filter(
+            Servicio.id.in_(ids_servicios), Servicio.activo.is_(True)
+        ).all()
+        if len(servicios) != len(ids_servicios):
+            raise ValueError("Selecciona únicamente servicios activos.")
 
         categoria_ids = datos.get("categoria_ids", [])
         if not isinstance(categoria_ids, list):
             raise ValueError("La lista de especialidades no es válida.")
-        if categoria_ids:
+        if ids_servicios:
+            categorias = list({s.categoria_id: s.categoria for s in servicios}.values())
+        elif categoria_ids:
             try:
                 ids = [int(value) for value in categoria_ids]
             except (TypeError, ValueError):
@@ -69,6 +88,11 @@ class PrestadorService:
         else:
             categorias = []
 
+        departamento = str(datos.get("departamento") or "Ayacucho").strip()
+        provincia = str(datos.get("provincia") or "").strip()
+        if not departamento or not provincia:
+            raise ValueError("Departamento y provincia son obligatorios.")
+
         perfil.descripcion = str(descripcion or "").strip()
         if perfil.descripcion:
             from app.services.embedding_service import EmbeddingService
@@ -77,6 +101,23 @@ class PrestadorService:
         perfil.ciudad = str(ciudad).strip()
         perfil.distrito = str(distrito or "").strip() or None
         perfil.categorias = categorias
+
+        # Guardar servicios específicos sin perder la relación histórica por categoría.
+        PerfilServicio.query.filter_by(perfil_id=perfil.id).delete(synchronize_session=False)
+        for servicio in servicios:
+            db.session.add(PerfilServicio(perfil_id=perfil.id, servicio_id=servicio.id))
+
+        ubicacion = Ubicacion.query.filter_by(perfil_id=perfil.id).first()
+        if ubicacion is None:
+            ubicacion = Ubicacion(
+                perfil_id=perfil.id, departamento=departamento,
+                provincia=provincia, distrito=str(distrito or "").strip() or "No especificado"
+            )
+            db.session.add(ubicacion)
+        else:
+            ubicacion.departamento = departamento
+            ubicacion.provincia = provincia
+            ubicacion.distrito = str(distrito or "").strip() or ubicacion.distrito
         db.session.commit()
         return perfil
 

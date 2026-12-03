@@ -9,7 +9,7 @@
   </div>
 
   <div class="wizard-stepper mb-4" id="demanda-stepper">
-    {% for label in ['Servicio','Detalles','Ubicación','Confirmar'] %}
+    {% for label in ['Necesidad','Servicio','Ubicación','Confirmar'] %}
       <div class="wizard-step {% if loop.first %}active{% endif %}" data-step="{{ loop.index }}">
         <span class="wizard-step-number">{{ loop.index }}</span>
         <span class="wizard-step-label">{{ label }}</span>
@@ -24,9 +24,12 @@
       <div class="card-body p-3 p-md-4 p-lg-5">
         <!-- PASO 1: CATEGORÍAS EN TARJETAS. NO SE UTILIZA SELECT -->
         <section class="wizard-panel active" data-panel="1">
-          <h4 class="fw-bold mb-1">1. Selecciona una categoría</h4>
-          <p class="text-secondary mb-4">Toca una tarjeta para elegir el tipo de trabajo.</p>
-          <div class="panel-card row g-3" id="wizardCategoryCards">
+          <h4 class="fw-bold mb-1">Cuéntanos qué necesitas</h4>
+          <p class="text-secondary mb-3">Escribe tu necesidad en una sola frase. Identificaremos la categoría y el servicio del catálogo.</p>
+          <textarea class="form-control form-control-lg mb-2" id="necesidad-rapida" rows="3" maxlength="1000" placeholder="Ej. Necesito reparar una fuga de agua en el baño de mi casa..."></textarea>
+          <div id="clasificacion-feedback" class="small mb-3 text-secondary" aria-live="polite">La categoría y el servicio sugeridos aparecerán aquí.</div>
+          <div class="d-flex justify-content-between align-items-center mb-2"><strong class="small">Categoría sugerida</strong><button type="button" class="btn btn-sm btn-link text-decoration-none" id="toggle-categorias">Elegir manualmente</button></div>
+          <div class="panel-card row g-3 d-none" id="wizardCategoryCards">
             {% for categoria in categorias %}
               <div class="col-12 col-sm-6 col-lg-4">
                 <input class="visually-hidden category-radio" type="radio"
@@ -162,6 +165,46 @@ document.addEventListener('DOMContentLoaded', () => {
   const selectedCategory = () => document.querySelector('input[name="categoria_id"]:checked');
   const selectedService = () => document.querySelector('input[name="servicio_id"]:checked');
   const val = id => ($(id)?.value || '').trim();
+  let classifyTimer = null;
+  let classifyRequest = 0;
+  const needInput = $('necesidad-rapida');
+  $('toggle-categorias')?.addEventListener('click', () => $('wizardCategoryCards').classList.toggle('d-none'));
+  function limpiarClasificacionAutomatica() {
+    document.querySelectorAll('input[name="categoria_id"]').forEach(x => x.checked = false);
+    serviceContainer.replaceChildren();
+    $('wizardCategoryCards').classList.remove('d-none');
+  }
+  needInput?.addEventListener('input', () => {
+    const texto = needInput.value.trim();
+    limpiarClasificacionAutomatica();
+    $('descripcion').value = texto;
+    $('titulo').value = texto ? (texto.length > 190 ? texto.slice(0,187) + '...' : texto) : '';
+    $('descripcion-count').textContent = `${texto.length} caracteres`;
+    clearTimeout(classifyTimer);
+    const requestId = ++classifyRequest;
+    if (texto.length < 12) { $('clasificacion-feedback').textContent = 'Describe un poco más tu necesidad (por ejemplo: reparar una fuga de agua).'; return; }
+    $('clasificacion-feedback').innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Identificando categoría y servicio...';
+    classifyTimer = setTimeout(async () => {
+      try {
+        const {response,data} = await apiFetch('/demandas/api/clasificar-necesidad', {method:'POST',body:JSON.stringify({texto})});
+        if (!response.ok || !data.ok) throw Error(data.message || 'No se pudo clasificar.');
+        if (requestId !== classifyRequest) return;
+        if (!data.sugerencia) {
+          $('clasificacion-feedback').textContent = 'No encontramos una coincidencia confiable. Elige manualmente la categoría y el servicio.';
+          $('wizardCategoryCards').classList.remove('d-none');
+          return;
+        }
+        const suggestion = data.sugerencia;
+        const radio = document.querySelector(`input[name="categoria_id"][value="${suggestion.categoria_id}"]`);
+        if (radio) { radio.checked = true; renderServices(radio); }
+        if (suggestion.servicio_id) { const service = document.querySelector(`input[name="servicio_id"][value="${suggestion.servicio_id}"]`); if (service) service.checked = true; }
+        actualizarBotonesWizard();
+        $('clasificacion-feedback').innerHTML = `<span class="text-success"><i class="bi bi-check-circle-fill me-1"></i>Sugerencia: <strong>${escapeHtml(suggestion.categoria)}</strong>${suggestion.servicio ? ' · ' + escapeHtml(suggestion.servicio) : ''}</span>`;
+      } catch (error) { $('clasificacion-feedback').textContent = 'No fue posible sugerir una categoría. Puedes elegirla manualmente.'; }
+    }, 450);
+  });
+  function escapeHtml(value) { return String(value || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
 
   function renderServices(categoryRadio) {
 
@@ -274,9 +317,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function validCurrentStep() {
     if (currentStep === 1) {
+      const textoValido = val('necesidad-rapida').length >= 12;
       const chosen = selectedCategory();
       $('categoria-error').classList.toggle('d-none', !!chosen);
-      return !!chosen;
+      return textoValido && !!chosen;
     }
     if (currentStep === 2) {
       let valid = true;
@@ -319,6 +363,16 @@ document.addEventListener('DOMContentLoaded', () => {
     $('resumen-geo').textContent = val('latitud') && val('longitud') ? `${val('latitud')}, ${val('longitud')}` : 'Sin punto exacto';
   }
 
+  function actualizarBotonesWizard() {
+    if (currentStep === 1) btnNext.disabled = !(val('necesidad-rapida').length >= 12 && !!selectedCategory());
+    else if (currentStep === 2) {
+      const hayServicios = serviceContainer.querySelectorAll('input[name="servicio_id"]').length > 0;
+      btnNext.disabled = (hayServicios && !selectedService()) || val('titulo').length < 5 || val('descripcion').length < 10;
+    } else if (currentStep === 3) btnNext.disabled = val('ciudad').length < 2 || val('distrito').length < 2;
+    else btnNext.disabled = true;
+    btnSubmit.disabled = !(selectedCategory() && val('titulo').length >= 5 && val('descripcion').length >= 10 && val('ciudad').length >= 2 && val('distrito').length >= 2);
+  }
+
   function showStep(n) {
     currentStep = n;
     panels.forEach(p => p.classList.toggle('active', Number(p.dataset.panel) === n));
@@ -334,10 +388,13 @@ document.addEventListener('DOMContentLoaded', () => {
     $('paso-texto').textContent = `Paso ${n} de 4`;
     if (n === 3 && map) setTimeout(() => map.invalidateSize(), 120);
     if (n === 4) updateReview();
+    actualizarBotonesWizard();
   }
 
-  btnNext.addEventListener('click', () => { if (validCurrentStep()) showStep(Math.min(4, currentStep + 1)); });
-  btnPrev.addEventListener('click', () => showStep(Math.max(1, currentStep - 1)));
+  form.addEventListener('input', actualizarBotonesWizard);
+  form.addEventListener('change', actualizarBotonesWizard);
+  btnNext.addEventListener('click', () => { if (!validCurrentStep()) return; if (currentStep === 1 && val('necesidad-rapida').length >= 10 && selectedCategory()) { if (serviceContainer.querySelectorAll('input[name="servicio_id"]').length && !selectedService()) { $('clasificacion-feedback').textContent = 'Selecciona el servicio sugerido o elige manualmente.'; $('wizardCategoryCards').classList.remove('d-none'); showStep(2); return; } showStep(3); return; } showStep(Math.min(4, currentStep + 1)); });
+  btnPrev.addEventListener('click', () => showStep(currentStep === 4 ? 3 : currentStep === 3 ? 1 : 1));
   $('descripcion').addEventListener('input', e => $('descripcion-count').textContent = `${e.target.value.length} caracteres`);
 
   function setPoint(point) {

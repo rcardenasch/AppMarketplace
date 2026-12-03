@@ -17,62 +17,55 @@
 <body class="{% if current_user.is_authenticated %}has-mobile-nav{% endif %}">
 {% if current_user.is_authenticated %}
 {% set rol_activo = session.get('rol_activo', current_user.rol) %}
-<nav class="navbar navbar-expand-lg navbar-dark app-navbar sticky-top">
-  <div class="container-fluid px-lg-4">
-    <a class="navbar-brand fw-bold" href="{{ url_for('index') }}"><i class="bi bi-grid-1x2-fill me-2"></i>AYACUCHO<span class="brand-light">SERVICIOS</span></a>
-    <div class="d-flex align-items-center gap-2 ms-auto order-lg-3">
-      <button class="btn btn-sm btn-outline-light theme-toggle" type="button" data-theme-toggle aria-label="Cambiar tema"><i class="bi bi-moon-stars"></i></button>
-      <span class="small text-white d-none d-xl-inline">{{ current_user.nombre_completo }}</span>
-      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-controls="mainNav" aria-expanded="false" aria-label="Abrir navegación"><span class="navbar-toggler-icon"></span></button>
-    </div>
-    <div class="collapse navbar-collapse order-lg-2" id="mainNav">
-      <ul class="navbar-nav me-auto">
-        {% if current_user.has_role('ADMIN') %}
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('admin.dashboard') }}">Dashboard</a></li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('admin.prestadores') }}">Prestadores</a></li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('flujo.monitoreo_admin') }}"><i class="bi bi-map me-1"></i>Monitoreo</a></li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('certificaciones.index') }}">Certificaciones</a></li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('catalogo.categorias') }}">Categorías</a></li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('servicios.index') }}">Servicios</a></li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('admin.auditoria') }}">Auditoría</a></li>
-        {% else %}
-          {% if rol_activo == 'PRESTADOR' and current_user.has_role('PRESTADOR') %}
-          <li class="nav-item"><a class="nav-link" href="{{ url_for('prestadores.mi_perfil') }}">Mi perfil profesional</a></li>
-          <li class="nav-item"><a class="nav-link" href="{{ url_for('ubicacion.mi_ubicacion') }}">Mi ubicación</a></li>
-          <li class="nav-item"><a class="nav-link" href="{{ url_for('demandas.mis_oportunidades') }}">Oportunidades</a></li>
-          {% endif %}
-          {% if rol_activo == 'CLIENTE' and current_user.has_role('CLIENTE') %}
-          <li class="nav-item"><a class="nav-link" href="{{ url_for('catalogo.catalogo_publico') }}">Catálogo</a></li>
-          <li class="nav-item"><a class="nav-link" href="{{ url_for('demandas.nueva_demanda') }}">Solicitar servicio</a></li>
-          <li class="nav-item"><a class="nav-link" href="{{ url_for('demandas.mis_solicitudes') }}"><i class="bi bi-clipboard-check me-1"></i>Mis solicitudes</a></li>
-          <li class="nav-item"><a class="nav-link" href="{{ url_for('demandas.mapa_cerca') }}"><i class="bi bi-map me-1"></i>Cerca de mí</a></li>
-          {% endif %}
-        {% endif %}
-      </ul>
-      <div class="nav-account d-flex align-items-center gap-2 text-white flex-wrap">
-        {% if current_user.has_role('CLIENTE') and current_user.has_role('PRESTADOR') %}
-        <form method="post" action="{{ url_for('auth.cambiar_rol') }}" class="d-flex align-items-center gap-1">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <select name="rol" class="form-select form-select-sm" aria-label="Cambiar modo" onchange="this.form.submit()">
-            <option value="CLIENTE" {% if rol_activo == 'CLIENTE' %}selected{% endif %}>Modo cliente</option>
-            <option value="PRESTADOR" {% if rol_activo == 'PRESTADOR' %}selected{% endif %}>Modo prestador</option>
-          </select>
-        </form>
-        {% else %}
-        <a class="btn btn-sm btn-outline-light" href="{{ url_for('auth.gestionar_roles') }}">Agregar otro modo</a>
-        {% endif %}
-        <a class="btn btn-sm btn-outline-light" href="{{ url_for('auth.gestionar_roles') }}">Mis roles</a>
-        {% if not current_user.has_role('ADMIN') %}
-        <a class="btn btn-sm btn-outline-light" href="{{ url_for('auth.google_link') }}" title="Vincular tu cuenta Google"><i class="bi bi-google me-1"></i>Vincular Google</a>
-        {% endif %}
-        <form method="post" action="{{ url_for('auth.logout') }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button class="btn btn-sm btn-outline-light"><i class="bi bi-box-arrow-right me-1"></i>Salir</button>
-        </form>
-      </div>
-    </div>
+<div class="mobile-topbar">
+  <button type="button" class="mobile-menu-trigger" data-sidebar-open aria-label="Abrir menú"><i class="bi bi-list"></i></button>
+  <a href="{{ url_for('index') }}" class="mobile-brand">AYACUCHO <strong>SERVICIOS</strong></a>
+  <span class="mobile-user-name">{{ current_user.nombre_completo }}</span>
+</div>
+<aside class="app-sidebar" id="appSidebar">
+  <div class="sidebar-brand">
+    <a href="{{ url_for('index') }}"><span class="sidebar-logo"><i class="bi bi-grid-1x2-fill"></i></span><span class="sidebar-brand-text">AYACUCHO<strong>SERVICIOS</strong></span></a>
+    <button class="sidebar-collapse-btn" type="button" data-sidebar-toggle aria-label="Contraer menú"><i class="bi bi-layout-sidebar-inset"></i></button>
   </div>
-</nav>
+  <div class="sidebar-user">
+    <div class="sidebar-avatar"><i class="bi bi-person-fill"></i></div>
+    <div class="sidebar-user-info"><strong>{{ current_user.nombre_completo }}</strong><small>{{ 'Administrador' if current_user.has_role('ADMIN') else ('Prestador' if rol_activo == 'PRESTADOR' else 'Cliente') }}</small></div>
+  </div>
+  <nav class="sidebar-links" aria-label="Navegación principal">
+    {% if current_user.has_role('ADMIN') %}
+      <a class="sidebar-link {{ 'active' if request.endpoint == 'admin.dashboard' else '' }}" href="{{ url_for('admin.dashboard') }}"><i class="bi bi-speedometer2"></i><span>Dashboard</span></a>
+      <a class="sidebar-link {{ 'active' if request.endpoint == 'admin.prestadores' else '' }}" href="{{ url_for('admin.prestadores') }}"><i class="bi bi-people"></i><span>Prestadores</span></a>
+      <a class="sidebar-link {{ 'active' if request.endpoint == 'flujo.monitoreo_admin' else '' }}" href="{{ url_for('flujo.monitoreo_admin') }}"><i class="bi bi-map"></i><span>Monitoreo</span></a>
+      <a class="sidebar-link {{ 'active' if request.endpoint == 'certificaciones.index' else '' }}" href="{{ url_for('certificaciones.index') }}"><i class="bi bi-patch-check"></i><span>Certificaciones</span></a>
+      <a class="sidebar-link {{ 'active' if request.endpoint == 'catalogo.categorias' else '' }}" href="{{ url_for('catalogo.categorias') }}"><i class="bi bi-tags"></i><span>Categorías</span></a>
+      <a class="sidebar-link {{ 'active' if request.endpoint == 'servicios.index' else '' }}" href="{{ url_for('servicios.index') }}"><i class="bi bi-grid"></i><span>Servicios</span></a>
+      <a class="sidebar-link {{ 'active' if request.endpoint == 'admin.auditoria' else '' }}" href="{{ url_for('admin.auditoria') }}"><i class="bi bi-journal-text"></i><span>Auditoría</span></a>
+    {% elif rol_activo == 'PRESTADOR' %}
+      <a class="sidebar-link {{ 'active' if request.endpoint == 'prestadores.mi_perfil' else '' }}" href="{{ url_for('prestadores.mi_perfil') }}"><i class="bi bi-person-badge"></i><span>Mi perfil</span></a>
+      <a class="sidebar-link {{ 'active' if request.endpoint == 'ubicacion.mi_ubicacion' else '' }}" href="{{ url_for('ubicacion.mi_ubicacion') }}"><i class="bi bi-geo-alt"></i><span>Mi ubicación</span></a>
+      <a class="sidebar-link {{ 'active' if request.endpoint == 'demandas.mis_oportunidades' else '' }}" href="{{ url_for('demandas.mis_oportunidades') }}"><i class="bi bi-briefcase"></i><span>Mis oportunidades</span></a>
+    {% else %}
+      <a class="sidebar-link {{ 'active' if request.endpoint == 'demandas.nueva_demanda' else '' }}" href="{{ url_for('demandas.nueva_demanda') }}"><i class="bi bi-plus-circle"></i><span>Solicitar servicio</span></a>
+      <a class="sidebar-link {{ 'active' if request.endpoint == 'demandas.mis_solicitudes' else '' }}" href="{{ url_for('demandas.mis_solicitudes') }}"><i class="bi bi-clipboard-check"></i><span>Mis solicitudes</span></a>
+      <a class="sidebar-link {{ 'active' if request.endpoint == 'demandas.mapa_cerca' else '' }}" href="{{ url_for('demandas.mapa_cerca') }}"><i class="bi bi-map"></i><span>Cerca de mí</span></a>
+    {% endif %}
+  </nav>
+  <div class="sidebar-footer">
+    {% if current_user.has_role('CLIENTE') and current_user.has_role('PRESTADOR') %}
+    <form method="post" action="{{ url_for('auth.cambiar_rol') }}" class="sidebar-role-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <select name="rol" class="form-select form-select-sm" aria-label="Cambiar modo" onchange="this.form.submit()">
+        <option value="CLIENTE" {% if rol_activo == 'CLIENTE' %}selected{% endif %}>Modo cliente</option>
+        <option value="PRESTADOR" {% if rol_activo == 'PRESTADOR' %}selected{% endif %}>Modo prestador</option>
+      </select>
+    </form>
+    {% else %}<a class="sidebar-link" href="{{ url_for('auth.gestionar_roles') }}"><i class="bi bi-person-gear"></i><span>Mis roles</span></a>{% endif %}
+    <button class="sidebar-link theme-toggle" type="button" data-theme-toggle><i class="bi bi-moon-stars"></i><span>Modo día / noche</span></button>
+    {% if not current_user.has_role('ADMIN') %}<a class="sidebar-link" href="{{ url_for('auth.google_link') }}"><i class="bi bi-google"></i><span>Vincular Google</span></a>{% endif %}
+    <form method="post" action="{{ url_for('auth.logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="sidebar-link sidebar-logout" type="submit"><i class="bi bi-box-arrow-right"></i><span>Cerrar sesión</span></button></form>
+  </div>
+</aside>
+<div class="sidebar-mobile-scrim" data-sidebar-close></div>
 <nav class="mobile-bottom-nav" aria-label="Navegación móvil">
   {% if current_user.has_role('ADMIN') %}
     <a class="mobile-nav-item {{ 'active' if request.endpoint == 'admin.dashboard' else '' }}" href="{{ url_for('admin.dashboard') }}"><i class="bi bi-speedometer2"></i><span>Inicio</span></a>
@@ -86,7 +79,6 @@
     <a class="mobile-nav-item {{ 'active' if request.endpoint == 'ubicacion.mi_ubicacion' else '' }}" href="{{ url_for('ubicacion.mi_ubicacion') }}"><i class="bi bi-geo-alt"></i><span>Ubicación</span></a>
     <button class="mobile-nav-item" type="button" data-theme-toggle><i class="bi bi-moon-stars"></i><span>Tema</span></button>
   {% else %}
-    <a class="mobile-nav-item {{ 'active' if request.endpoint == 'catalogo.catalogo_publico' else '' }}" href="{{ url_for('catalogo.catalogo_publico') }}"><i class="bi bi-house"></i><span>Inicio</span></a>
     <a class="mobile-nav-item {{ 'active' if request.endpoint == 'demandas.nueva_demanda' else '' }}" href="{{ url_for('demandas.nueva_demanda') }}"><i class="bi bi-plus-circle"></i><span>Solicitar</span></a>
     <a class="mobile-nav-item {{ 'active' if request.endpoint == 'demandas.mis_solicitudes' else '' }}" href="{{ url_for('demandas.mis_solicitudes') }}"><i class="bi bi-clipboard-check"></i><span>Solicitudes</span></a>
     <a class="mobile-nav-item {{ 'active' if request.endpoint == 'demandas.mapa_cerca' else '' }}" href="{{ url_for('demandas.mapa_cerca') }}"><i class="bi bi-map"></i><span>Cerca</span></a>
@@ -100,7 +92,7 @@
     {% if messages %}
       <div id="flash-messages">
       {% for category, message in messages %}
-        <div class="alert alert-{{ category }} alert-dismissible fade show shadow-sm" role="alert">
+        <div class="alert alert-{{ category }} alert-dismissible fade show shadow-sm" role="alert" data-flash-category="{{ category }}" data-flash-message="{{ message|e }}">
           {{ message }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
         </div>
       {% endfor %}
@@ -115,6 +107,15 @@
 <script src="https://cdn.datatables.net/2.1.8/js/dataTables.min.js"></script>
 <script src="https://cdn.datatables.net/2.1.8/js/dataTables.bootstrap5.min.js"></script>
 <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+<script>
+document.addEventListener('DOMContentLoaded',()=>{
+ document.querySelectorAll('[data-flash-message]').forEach(el=>{
+  const type=({success:'success',danger:'error',warning:'warning',info:'info'})[el.dataset.flashCategory]||'info';
+  Swal.fire({toast:true,position:'top-end',icon:type,title:el.dataset.flashMessage,showConfirmButton:false,timer:3200,timerProgressBar:true});
+  el.remove();
+ });
+});
+</script>
 <script src="{{ url_for('static', filename='js/location.js') }}"></script>
 {% block scripts %}{% endblock %}
 </body>

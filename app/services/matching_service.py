@@ -6,7 +6,7 @@ import unicodedata
 from sqlalchemy import exists, or_, select
 
 from app.extensions.database import db
-from app.models import Certificacion, Matching, PerfilCategoria, PerfilProfesional, Rol, Ubicacion, Usuario
+from app.models import Certificacion, Matching, PerfilCategoria, PerfilProfesional, PerfilServicio, Rol, Ubicacion, Usuario
 
 
 class MatchingService:
@@ -99,6 +99,18 @@ class MatchingService:
         # La certificación solo es obligatoria cuando el servicio la exige.
         if servicio and servicio.requiere_certificacion:
             query = query.filter(certificacion_valida)
+
+        # Si el prestador declaró servicios específicos, priorizamos/filtramos
+        # por ese servicio; perfiles antiguos sin detalle conservan compatibilidad.
+        if servicio_id:
+            tiene_servicios_declarados = exists(select(PerfilServicio.id).where(
+                PerfilServicio.perfil_id == PerfilProfesional.id
+            ))
+            declara_servicio = exists(select(PerfilServicio.id).where(
+                PerfilServicio.perfil_id == PerfilProfesional.id,
+                PerfilServicio.servicio_id == servicio_id
+            ))
+            query = query.filter(or_(~tiene_servicios_declarados, declara_servicio))
 
         filas = query.order_by(distancia_vector.asc()).limit(500).all()
         candidatos = []

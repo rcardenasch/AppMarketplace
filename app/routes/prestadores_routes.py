@@ -1,7 +1,7 @@
 from pathlib import Path
 from flask import Blueprint, render_template, request, jsonify, current_app, abort, send_from_directory
 from flask_login import current_user
-from app.models import Categoria
+from app.models import Categoria, Servicio
 from app.services.prestador_service import PrestadorService
 from app.services.certificacion_service import CertificacionService
 from app.utils.decorators import roles_required
@@ -16,15 +16,33 @@ def mi_perfil():
     if not perfil:
         abort(404)
     categorias = Categoria.query.filter_by(activo=True).order_by(Categoria.nombre).all()
-    
+    servicios = Servicio.query.filter_by(activo=True).order_by(Servicio.nombre).all()
     certificaciones = CertificacionService.listar_por_perfil(perfil.id)
+    servicios_seleccionados = [s.id for s in perfil.servicios_asociados] if perfil.servicios_asociados else []
+    ubicacion = perfil.ubicacion
 
     return render_template(
         "prestador/perfil.html",
         perfil=perfil,
         categorias=categorias,
+        servicios=servicios,
+        servicios_seleccionados=servicios_seleccionados,
+        ubicacion=ubicacion,
         certificaciones=certificaciones
     )
+
+
+@prestadores_bp.post("/api/sugerir-especialidades")
+@roles_required("PRESTADOR")
+def sugerir_especialidades():
+    texto = (request.get_json(silent=True) or {}).get("texto", "").strip()
+    try:
+        from app.services.clasificador_service import ClasificadorService
+        sugerencias = ClasificadorService.sugerir(texto, limite=12)
+    except Exception:
+        current_app.logger.exception("No se pudieron sugerir especialidades")
+        sugerencias = []
+    return jsonify(ok=True, sugerencias=sugerencias)
 
 
 @prestadores_bp.post("/mi-perfil")

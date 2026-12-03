@@ -4,8 +4,17 @@
 {% block content %}
 <div class="container py-4">
   <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4"><div><span class="eyebrow">ÁREA DEL CLIENTE</span><h2 class="fw-bold mb-1">Mis solicitudes de servicio</h2><p class="text-secondary mb-0">Consulta las demandas que registraste y los prestadores encontrados.</p></div><a class="btn btn-primary" href="{{ url_for('demandas.nueva_demanda') }}"><i class="bi bi-plus-lg me-1"></i>Nueva solicitud</a></div>
-  {% if solicitudes %}<div class="row g-3">{% for demanda, total in solicitudes %}<div class="col-lg-6"><article class="card request-card border-0 shadow-sm h-100"><div class="card-body p-4"><div class="d-flex align-items-start gap-3"><div class="request-icon"><i class="bi bi-clipboard2-check"></i></div><div class="flex-grow-1 min-w-0"><div class="d-flex justify-content-between gap-2 flex-wrap"><h5 class="fw-bold mb-1">{{ demanda.titulo }}</h5><span class="badge {% if demanda.estado == 'PUBLICADA' %}text-bg-success{% elif demanda.estado == 'EN_MATCHING' %}text-bg-info{% else %}text-bg-secondary{% endif %}">{{ demanda.estado|replace('_',' ')|title }}</span></div><div class="small text-secondary">Solicitud #{{ demanda.id }} · {{ demanda.created_at.strftime('%d/%m/%Y %H:%M') if demanda.created_at else '' }}</div></div></div><p class="my-3 text-secondary">{{ demanda.descripcion|truncate(180) }}</p><div class="request-footer"><span><i class="bi bi-geo-alt me-1"></i>{{ demanda.distrito }}, {{ demanda.ciudad }}</span><span><i class="bi bi-people me-1"></i>{{ total }} prestador(es)</span></div><div class="d-flex justify-content-end flex-wrap gap-2 mt-3">
-<button class="btn btn-sm btn-outline-secondary btn-rebuscar" type="button" data-demanda-id="{{ demanda.id }}"><i class="bi bi-arrow-repeat me-1"></i>Buscar nuevamente</button>
+  <form method="get" class="panel-card mb-4">
+    <div class="row g-2 align-items-end">
+      <div class="col-md-4"><label class="form-label small">Categoría</label><select class="form-select" name="categoria_id"><option value="">Todas las categorías</option>{% for c in categorias %}<option value="{{ c.id }}" {{ 'selected' if filtros.categoria_id|string == c.id|string else '' }}>{{ c.nombre }}</option>{% endfor %}</select></div>
+      <div class="col-md-3"><label class="form-label small">Desde</label><input class="form-control" type="date" name="fecha_desde" value="{{ filtros.fecha_desde }}"></div>
+      <div class="col-md-3"><label class="form-label small">Hasta</label><input class="form-control" type="date" name="fecha_hasta" value="{{ filtros.fecha_hasta }}"></div>
+      <div class="col-md-2 d-flex gap-2"><button class="btn btn-primary flex-grow-1"><i class="bi bi-search"></i></button><a class="btn btn-outline-secondary" href="{{ url_for('demandas.mis_solicitudes') }}"><i class="bi bi-x-lg"></i></a></div>
+    </div>
+  </form>
+  {% if solicitudes %}<div class="row g-3">{% for demanda, total in solicitudes %}<div class="col-lg-6"><article class="card request-card border-0 shadow-sm h-100"><div class="card-body p-4"><div class="d-flex align-items-start gap-3"><div class="request-icon"><i class="bi bi-clipboard2-check"></i></div><div class="flex-grow-1 min-w-0"><div class="d-flex justify-content-between gap-2 flex-wrap"><h5 class="fw-bold mb-1">{{ demanda.titulo }}</h5><span class="badge {% if demanda.estado == 'PUBLICADA' %}text-bg-success{% elif demanda.estado == 'EN_MATCHING' %}text-bg-info{% elif demanda.estado == 'EN_PROCESO' %}text-bg-primary{% elif demanda.estado == 'CANCELADA' %}text-bg-danger{% elif demanda.estado == 'COMPLETADA' %}text-bg-success{% else %}text-bg-secondary{% endif %}">{{ demanda.estado|replace('_',' ')|title }}</span></div><div class="small text-secondary">Solicitud #{{ demanda.id }} · {{ demanda.created_at.strftime('%d/%m/%Y %H:%M') if demanda.created_at else '' }}</div></div></div><p class="my-3 text-secondary">{{ demanda.descripcion|truncate(180) }}</p><div class="request-footer"><span><i class="bi bi-geo-alt me-1"></i>{{ demanda.distrito }}, {{ demanda.ciudad }}</span><span><i class="bi bi-people me-1"></i>{{ total }} prestador(es)</span></div><div class="d-flex justify-content-end flex-wrap gap-2 mt-3">
+{% if demanda.estado in ['PUBLICADA','EN_MATCHING','EN_PROCESO'] %}<button class="btn btn-sm btn-outline-danger btn-cancel-demand" type="button" data-demanda-id="{{ demanda.id }}"><i class="bi bi-x-circle me-1"></i>Cancelar demanda</button>{% endif %}
+{% if demanda.estado in ['PUBLICADA','EN_MATCHING'] %}<button class="btn btn-sm btn-outline-secondary btn-rebuscar" type="button" data-demanda-id="{{ demanda.id }}"><i class="bi bi-arrow-repeat me-1"></i>Buscar nuevamente</button>{% endif %}
 <a class="btn btn-sm btn-primary" href="{{ url_for('demandas.ver_matches', demanda_id=demanda.id) }}">Ver resultados <i class="bi bi-arrow-right ms-1"></i></a>
 </div></div></article></div>{% endfor %}</div>
   {% else %}<div class="empty-state card border-0 shadow-sm"><div class="card-body text-center py-5"><div class="empty-state-icon"><i class="bi bi-inbox"></i></div><h5 class="fw-bold mt-3">Todavía no tienes solicitudes</h5><p class="text-secondary">Cuando publiques una demanda, aparecerá aquí para que puedas consultar sus resultados.</p><a class="btn btn-primary" href="{{ url_for('demandas.nueva_demanda') }}">Solicitar un servicio</a></div></div>{% endif %}
@@ -13,6 +22,20 @@
 {% endblock %}
 {% block scripts %}
 <script>
+
+document.querySelectorAll('.btn-cancel-demand').forEach(button => {
+  button.addEventListener('click', async () => {
+    const confirm = await Swal.fire({title:'¿Cancelar esta demanda?',text:'Se notificará al prestador si ya había sido confirmado y se cerrará la solicitud.',icon:'warning',showCancelButton:true,confirmButtonText:'Sí, cancelar demanda',cancelButtonText:'Volver'});
+    if (!confirm.isConfirmed) return;
+    button.disabled = true;
+    try {
+      const {response,data}=await apiFetch(`/demandas/${button.dataset.demandaId}/cancelar`,{method:'POST',body:JSON.stringify({motivo:'Cancelada por el cliente'})});
+      if(!response.ok||!data.ok) throw Error(data.message||'No se pudo cancelar.');
+      await showAlert('success',data.message); location.reload();
+    } catch(error) { await showAlert('error',error.message); button.disabled=false; }
+  });
+});
+
 document.querySelectorAll('.btn-rebuscar').forEach(button => {
   button.addEventListener('click', async () => {
     const original = button.innerHTML;

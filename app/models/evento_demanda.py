@@ -14,7 +14,11 @@ class EventoDemanda(db.Model):
     remitente_id = db.Column(ID_TYPE, db.ForeignKey("usuarios.id"), nullable=False, index=True)
     destinatario_id = db.Column(ID_TYPE, db.ForeignKey("usuarios.id"), nullable=False, index=True)
     tipo = db.Column(db.String(30), nullable=False, default="MENSAJE")
-    mensaje = db.Column(db.Text, nullable=False)
+    mensaje = db.Column(db.Text, nullable=False, default="")
+    archivo_path = db.Column(db.String(500))
+    archivo_nombre = db.Column(db.String(255))
+    archivo_mime = db.Column(db.String(120))
+    archivo_size = db.Column(db.Integer)
     leido = db.Column(db.Boolean, nullable=False, default=False, index=True)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
 

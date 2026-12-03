@@ -13,12 +13,13 @@
   <div class="col-6 col-lg-3"><div class="card border-0 shadow-sm"><div class="card-body"><div class="small text-secondary">Canceladas</div><div class="fs-2 fw-bold text-secondary" id="count-cancel">—</div></div></div></div>
  </div>
  <div class="card border-0 shadow-sm"><div class="card-body p-2 p-md-3">
-  <div class="d-flex flex-wrap gap-3 small mb-2"><span><i class="bi bi-circle-fill text-warning"></i> Demanda abierta</span><span><i class="bi bi-circle-fill text-primary"></i> Prestador asignado / en servicio</span><span><i class="bi bi-circle-fill text-success"></i> Concluida / prestador asociado</span><span><i class="bi bi-circle-fill text-secondary"></i> Cancelada</span></div>
+  <div class="d-flex flex-wrap gap-3 small mb-2 align-items-center"><span><i class="bi bi-geo-alt-fill text-warning me-1"></i>Demanda abierta</span><span><i class="bi bi-person-fill text-primary me-1"></i>Prestador en servicio</span><span><i class="bi bi-check-circle-fill text-success me-1"></i>Servicio concluido</span><span><i class="bi bi-x-circle-fill text-secondary me-1"></i>Demanda cancelada</span></div>
   <div id="adminOperationsMap" style="height: min(70vh,760px);min-height:420px;border-radius:12px"></div>
  </div></div>
  <p class="small text-secondary mt-2">La posición del prestador corresponde a la ubicación registrada en su perfil. Para seguimiento GPS en vivo se requiere que la aplicación móvil/web del prestador comparta ubicación durante el servicio con consentimiento y actualización periódica.</p>
  <div class="card border-0 shadow-sm mt-3"><div class="card-body"><h5 class="fw-bold">Actividad georreferenciada</h5><div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Solicitud</th><th>Servicio</th><th>Estado</th><th>Cliente</th><th>Prestador</th></tr></thead><tbody id="monitorRows"><tr><td colspan="5" class="text-secondary">Cargando...</td></tr></tbody></table></div></div></div>
 </div>
+<style>.monitor-map-marker{width:38px;height:38px;border:3px solid #fff;border-radius:50% 50% 50% 0;transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;color:#fff;box-shadow:0 3px 8px #0005;font-size:17px}.monitor-map-marker i{transform:rotate(45deg)}.monitor-div-icon{background:transparent;border:0}</style>
 {% endblock %}
 {% block scripts %}
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
@@ -30,8 +31,12 @@ document.addEventListener('DOMContentLoaded',()=>{
  const layer=L.layerGroup().addTo(map);
  const colors={demanda:'#e59b19',prestador:'#2367c9',COMPLETADA:'#198754',CANCELADA:'#6c757d'};
  function marker(point){
-  const color=(point.estado==='COMPLETADA'||point.estado==='SERVICIO_CONCLUIDO')?colors.COMPLETADA:point.estado==='CANCELADA'?colors.CANCELADA:point.tipo==='prestador'?colors.prestador:colors.demanda;
-  return L.circleMarker([point.lat,point.lon],{radius:9,color,fillColor:color,fillOpacity:.85,weight:2})
+  const completed=point.estado==='COMPLETADA'||point.estado==='SERVICIO_CONCLUIDO';
+  const cancelled=point.estado==='CANCELADA';
+  const color=completed?colors.COMPLETADA:cancelled?colors.CANCELADA:point.tipo==='prestador'?colors.prestador:colors.demanda;
+  const symbol=point.tipo==='prestador'?'<i class="bi bi-person-fill"></i>':completed?'<i class="bi bi-check-lg"></i>':cancelled?'<i class="bi bi-x-lg"></i>':'<i class="bi bi-geo-alt-fill"></i>';
+  const html=`<div class="monitor-map-marker" style="background:${color}">${symbol}</div>`;
+  return L.marker([point.lat,point.lon],{icon:L.divIcon({className:'monitor-div-icon',html,iconSize:[38,38],iconAnchor:[19,38],popupAnchor:[0,-34]})})
    .bindPopup(`<strong>${safe(point.titulo||'Prestador')}</strong><br>${safe(point.servicio||'')}<br>Estado: ${safe(point.estado)}<br>${point.prestador?'Prestador: '+safe(point.prestador):''}`);
  }
  function safe(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}

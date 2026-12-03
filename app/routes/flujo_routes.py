@@ -1,5 +1,8 @@
-from flask import Blueprint, jsonify, render_template, request, abort
+from flask import Blueprint, jsonify, render_template, request, abort, current_app, send_from_directory
 from flask_login import current_user
+from pathlib import Path
+from uuid import uuid4
+from werkzeug.utils import secure_filename
 from sqlalchemy import or_
 from app.extensions.database import db
 from app.models import Demanda, Matching, PerfilProfesional, Usuario, EventoDemanda, Ubicacion
@@ -16,42 +19,6 @@ def _evento(demanda_id, matching_id, destinatario_id, tipo, mensaje):
     ))
 
 
-@flujo_bp.post("/matches/<int:matching_id>/proponer")
-@roles_required("PRESTADOR")
-def proponer_servicio(matching_id):
-    perfil = current_user.perfil_profesional
-    match = db.session.get(Matching, matching_id)
-    if not perfil or not match or match.perfil_id != perfil.id:
-        abort(404)
-    demanda = db.session.get(Demanda, match.demanda_id)
-    if demanda.estado not in ("PUBLICADA", "EN_MATCHING") or match.estado not in ("PENDIENTE", "NOTIFICADO"):
-        return jsonify(ok=False, message="Esta oportunidad ya no está disponible."), 409
-    match.estado = "PROPUESTO"
-    _evento(demanda.id, match.id, demanda.cliente_id, "PROPUESTA",
-            f"{current_user.nombre_completo} está interesado en atender tu solicitud «{demanda.titulo}».")
-    db.session.commit()
-    return jsonify(ok=True, message="Interés enviado al cliente. Te avisaremos cuando responda.")
-
-
-@flujo_bp.post("/matches/<int:matching_id>/consultar")
-@roles_required("PRESTADOR")
-def consultar_detalles(matching_id):
-    perfil = current_user.perfil_profesional
-    match = db.session.get(Matching, matching_id)
-    if not perfil or not match or match.perfil_id != perfil.id:
-        abort(404)
-    demanda = db.session.get(Demanda, match.demanda_id)
-    if demanda.estado not in ("PUBLICADA", "EN_MATCHING", "EN_PROCESO"):
-        return jsonify(ok=False, message="La solicitud ya no admite consultas."), 409
-    data = request.get_json(silent=True) or {}
-    mensaje = (data.get("mensaje") or "").strip()
-    if len(mensaje) < 5 or len(mensaje) > 1000:
-        return jsonify(ok=False, message="Escribe una consulta de entre 5 y 1000 caracteres."), 400
-    _evento(demanda.id, match.id, demanda.cliente_id, "CONSULTA", mensaje)
-    db.session.commit()
-    return jsonify(ok=True, message="Consulta enviada al cliente.")
-
-
 @flujo_bp.post("/matches/<int:matching_id>/aceptar")
 @roles_required("CLIENTE")
 def aceptar_prestador(matching_id):
@@ -61,7 +28,7 @@ def aceptar_prestador(matching_id):
     demanda = db.session.get(Demanda, match.demanda_id)
     if demanda.cliente_id != current_user.id:
         abort(403)
-    if demanda.estado not in ("PUBLICADA", "EN_MATCHING") or match.estado != "PROPUESTO":
+    if demanda.estado not in ("PUBLICADA", "EN_MATCHING") or match.estado not in ("PENDIENTE", "NOTIFICADO", "PROPUESTO"):
         return jsonify(ok=False, message="La solicitud o la propuesta ya no está disponible."), 409
     # Una sola contratación activa por solicitud.
     otros = Matching.query.filter(Matching.demanda_id == demanda.id,
@@ -79,23 +46,134 @@ def aceptar_prestador(matching_id):
                    telefono=(perfil.usuario.telefono or ""))
 
 
-@flujo_bp.post("/eventos/<int:evento_id>/responder")
+@flujo_bp.route("/matches/<int:matching_id>/mensajes", methods=["GET", "POST"])
 @roles_required("CLIENTE", "PRESTADOR")
-def responder_evento(evento_id):
-    evento = db.session.get(EventoDemanda, evento_id)
-    if not evento or evento.destinatario_id != current_user.id:
+def conversacion_matching(matching_id):
+    """Chat privado con adjuntos, estado de lectura y control de participantes."""
+    match = db.session.get(Matching, matching_id)
+    if not match:
         abort(404)
-    if evento.tipo not in ("CONSULTA", "MENSAJE"):
-        return jsonify(ok=False, message="Este aviso no admite respuesta."), 400
-    data = request.get_json(silent=True) or {}
-    mensaje = (data.get("mensaje") or "").strip()
-    if len(mensaje) < 2 or len(mensaje) > 1000:
-        return jsonify(ok=False, message="Escribe una respuesta de entre 2 y 1000 caracteres."), 400
-    _evento(evento.demanda_id, evento.matching_id, evento.remitente_id, "MENSAJE", mensaje)
-    evento.leido = True
-    db.session.commit()
-    return jsonify(ok=True, message="Respuesta enviada.")
+    demanda = db.session.get(Demanda, match.demanda_id)
+    perfil = db.session.get(PerfilProfesional, match.perfil_id)
+    prestador_id = perfil.usuario_id if perfil else None
+    if current_user.id not in (demanda.cliente_id, prestador_id):
+        abort(403)
 
+    if request.method == "GET":
+        mensajes = (EventoDemanda.query.filter_by(demanda_id=demanda.id, matching_id=match.id)
+                    .filter(EventoDemanda.tipo.in_(["CONSULTA", "MENSAJE"]))
+                    .order_by(EventoDemanda.created_at.asc()).all())
+        for item in mensajes:
+            if item.destinatario_id == current_user.id and not item.leido:
+                item.leido = True
+        db.session.commit()
+        return jsonify(ok=True, mensajes=[{
+            "id": m.id, "mensaje": m.mensaje or "", "tipo": m.tipo,
+            "remitente": m.remitente.nombre_completo,
+            #"es_mio": m.remitente_id == current_user.id,
+            #"leido": bool(m.leido) if m.es_mio else True,
+            "fecha": m.created_at.strftime("%d/%m/%Y %H:%M"),
+            "archivo_nombre": m.archivo_nombre,
+            "archivo_mime": m.archivo_mime,
+            "archivo_url": f"/matches/{match.id}/mensajes/{m.id}/archivo" if m.archivo_path else None,
+        } for m in mensajes])
+
+    mensaje = (request.form.get("mensaje") or "").strip()
+    archivo = request.files.get("archivo")
+    if not mensaje and (not archivo or not archivo.filename):
+        return jsonify(ok=False, message="Escribe un mensaje o adjunta un archivo."), 400
+    if len(mensaje) > 2000:
+        return jsonify(ok=False, message="El mensaje no puede superar 2000 caracteres."), 400
+
+    relative_path = nombre_original = mime = None
+    size = None
+    if archivo and archivo.filename:
+        nombre_original = secure_filename(archivo.filename)[:255]
+        extension = Path(nombre_original).suffix.lower()
+        if extension not in {".jpg", ".jpeg", ".png", ".webp", ".pdf"}:
+            return jsonify(ok=False, message="Adjunta imágenes JPG, PNG, WEBP o documentos PDF."), 400
+        contenido = archivo.read()
+        size = len(contenido)
+        if size > 8 * 1024 * 1024:
+            return jsonify(ok=False, message="Cada archivo puede pesar como máximo 8 MB."), 400
+        if not contenido:
+            return jsonify(ok=False, message="El archivo está vacío."), 400
+        import mimetypes
+        mime = mimetypes.guess_type(nombre_original)[0] or "application/octet-stream"
+        carpeta = Path(current_app.config["PRIVATE_UPLOAD_FOLDER"]) / "conversaciones" / str(match.id)
+        carpeta.mkdir(parents=True, exist_ok=True)
+        nombre_guardado = f"{uuid4().hex}{extension}"
+        (carpeta / nombre_guardado).write_bytes(contenido)
+        relative_path = f"conversaciones/{match.id}/{nombre_guardado}"
+
+    destinatario = prestador_id if current_user.id == demanda.cliente_id else demanda.cliente_id
+    db.session.add(EventoDemanda(
+        demanda_id=demanda.id, matching_id=match.id, remitente_id=current_user.id,
+        destinatario_id=destinatario, tipo="MENSAJE", mensaje=mensaje,
+        archivo_path=relative_path, archivo_nombre=nombre_original,
+        archivo_mime=mime, archivo_size=size
+    ))
+    db.session.commit()
+    return jsonify(ok=True, message="Mensaje enviado.")
+
+
+@flujo_bp.get("/matches/<int:matching_id>/mensajes/<int:evento_id>/archivo")
+@roles_required("CLIENTE", "PRESTADOR")
+def descargar_adjunto_conversacion(matching_id, evento_id):
+    match = db.session.get(Matching, matching_id)
+    evento = db.session.get(EventoDemanda, evento_id)
+    if not match or not evento or evento.matching_id != match.id:
+        abort(404)
+    perfil = db.session.get(PerfilProfesional, match.perfil_id)
+    participantes = {match.demanda.cliente_id, perfil.usuario_id if perfil else None}
+    if current_user.id not in participantes or not evento.archivo_path:
+        abort(404)
+    relative = Path(evento.archivo_path)
+    if relative.is_absolute() or ".." in relative.parts:
+        abort(404)
+    root = Path(current_app.config["PRIVATE_UPLOAD_FOLDER"]).resolve()
+    directory = (root / relative.parent).resolve()
+    try:
+        directory.relative_to(root)
+    except ValueError:
+        abort(404)
+    return send_from_directory(str(directory), relative.name, as_attachment=True,
+                               download_name=evento.archivo_nombre or relative.name,
+                               mimetype=evento.archivo_mime or "application/octet-stream")
+
+
+@flujo_bp.get("/api/mensajes/no-leidos")
+@roles_required("CLIENTE", "PRESTADOR")
+def mensajes_no_leidos():
+    from sqlalchemy import func
+    filas = (db.session.query(EventoDemanda.matching_id, func.count(EventoDemanda.id))
+        .filter(EventoDemanda.destinatario_id == current_user.id,
+                EventoDemanda.leido.is_(False),
+                EventoDemanda.tipo.in_(["MENSAJE", "CONSULTA"]))
+        .group_by(EventoDemanda.matching_id).all())
+    return jsonify(ok=True, conteos={str(match_id): total for match_id, total in filas})
+
+
+@flujo_bp.post("/matches/<int:matching_id>/cancelar-servicio")
+@roles_required("PRESTADOR")
+def cancelar_servicio_prestador(matching_id):
+    perfil = current_user.perfil_profesional
+    match = db.session.get(Matching, matching_id)
+    if not perfil or not match or match.perfil_id != perfil.id:
+        abort(404)
+    demanda = db.session.get(Demanda, match.demanda_id)
+    if match.estado != "ACEPTADO" or demanda.estado != "EN_PROCESO":
+        return jsonify(ok=False, message="Solo puedes cancelar un servicio que tienes aceptado y está en proceso."), 409
+    data = request.get_json(silent=True) or {}
+    motivo = (data.get("motivo") or "").strip()
+    if len(motivo) < 5:
+        return jsonify(ok=False, message="Indica brevemente el motivo de la cancelación."), 400
+    match.estado = "CANCELADO_PRESTADOR"
+    demanda.estado = "PUBLICADA"
+    _evento(demanda.id, match.id, demanda.cliente_id, "CANCELACION_PRESTADOR",
+            f"El prestador canceló el servicio. Motivo: {motivo}. La demanda volvió a estar disponible para buscar otro prestador.")
+    db.session.commit()
+    return jsonify(ok=True, message="Servicio cancelado. La demanda volvió a estar disponible para otros prestadores.")
 
 @flujo_bp.get("/notificaciones/api")
 @roles_required("CLIENTE", "PRESTADOR")
@@ -112,7 +190,6 @@ def mis_notificaciones():
     if avisos:
         db.session.commit()
     return jsonify(ok=True, notificaciones=payload)
-
 
 @flujo_bp.get("/admin/monitoreo")
 @roles_required("ADMIN")

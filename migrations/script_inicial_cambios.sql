@@ -892,20 +892,43 @@ CREATE INDEX IF NOT EXISTS ix_eventos_demanda_created_at
 -- COMPLETADA, CANCELADA. No se fuerza CHECK para conservar compatibilidad
 -- con estados históricos del sistema.
 
+------
 
+-- AppMarketplace: conversación con adjuntos y lectura de mensajes
+ALTER TABLE eventos_demanda
+    ALTER COLUMN mensaje SET DEFAULT '';
 
+ALTER TABLE eventos_demanda
+    ADD COLUMN IF NOT EXISTS archivo_path VARCHAR(500),
+    ADD COLUMN IF NOT EXISTS archivo_nombre VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS archivo_mime VARCHAR(120),
+    ADD COLUMN IF NOT EXISTS archivo_size INTEGER;
+
+-- Especialidades específicas del prestador
+CREATE TABLE IF NOT EXISTS perfil_servicios (
+    id BIGSERIAL PRIMARY KEY,
+    perfil_id BIGINT NOT NULL REFERENCES perfil_profesional(id) ON DELETE CASCADE,
+    servicio_id BIGINT NOT NULL REFERENCES servicios(id),
+    CONSTRAINT uq_perfil_servicio UNIQUE (perfil_id, servicio_id)
+);
+
+CREATE INDEX IF NOT EXISTS ix_perfil_servicios_perfil ON perfil_servicios(perfil_id);
+CREATE INDEX IF NOT EXISTS ix_perfil_servicios_servicio ON perfil_servicios(servicio_id);
+
+--
 
 select * from usuarios;
 select * from perfil_profesional;
 select * from perfil_categorias;
+select * from perfil_servicios;
 select * from servicios;
 select * from demandas;
-select * from matches;
 select * from eventos_demanda;
 select * from ubicaciones;
 select * from categorias;
 select * from certificaciones;
 select * from auditoria;
+
 
 /* SIMILITUD REAL:
 Similitud coseno	Interpretación
