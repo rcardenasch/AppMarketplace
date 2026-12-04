@@ -34,12 +34,11 @@ class PerfilProfesional(db.Model):
     )
 
     estado = db.Column(db.String(20), default="PENDIENTE")
-
     usuario = db.relationship("Usuario", back_populates="perfil_profesional")
     categorias = db.relationship(
         "Categoria",
         secondary="perfil_categorias",
-        back_populates="perfiles"
+        back_populates="perfiles"        
     )
     servicios_asociados = db.relationship(
         "PerfilServicio", backref="perfil", cascade="all, delete-orphan",
