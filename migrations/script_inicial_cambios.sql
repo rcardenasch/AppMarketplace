@@ -1930,7 +1930,7 @@ COMMIT;
 
 select * from usuarios;
 select * from perfil_profesional;
-select * from perfil_categorias;
+select * from perfil_categorias order by 1 desc;
 select * from perfil_servicios;
 select * from servicios;
 select * from demandas;
@@ -1939,7 +1939,12 @@ select * from ubicaciones;
 select * from categorias;
 select * from certificaciones;
 select * from auditoria; 
+select * from contratos;
 
+select pp.descripcion,s.categoria_id,s.nombre from perfil_profesional pp 
+inner join perfil_servicios ps on pp.id=ps.perfil_id
+inner join servicios s on ps.servicio_id=s.id
+;
 
 
 

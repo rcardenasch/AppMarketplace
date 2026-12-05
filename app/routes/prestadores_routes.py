@@ -23,7 +23,10 @@ def mi_perfil():
         if lista:
             servicios_por_categoria.append({"categoria": categoria, "servicios": lista})
     certificaciones = CertificacionService.listar_por_perfil(perfil.id)
-    servicios_seleccionados = [s.id for s in perfil.servicios_asociados] if perfil.servicios_asociados else []
+    # PerfilServicio es la tabla puente: su id NO es el id del servicio del catálogo.
+    servicios_seleccionados = [
+        int(rel.servicio_id) for rel in perfil.servicios_asociados
+    ]
     ubicacion = perfil.ubicacion
 
     return render_template(
@@ -36,6 +39,30 @@ def mi_perfil():
         ubicacion=ubicacion,
         certificaciones=certificaciones
     )
+
+
+@prestadores_bp.get("/api/catalogo-servicios")
+@roles_required("PRESTADOR")
+def catalogo_servicios():
+    """Catálogo activo agrupado por categoría para el selector del prestador."""
+    categorias = Categoria.query.filter_by(activo=True).order_by(Categoria.nombre).all()
+    resultado = []
+    for categoria in categorias:
+        lista = Servicio.query.filter_by(
+            categoria_id=categoria.id, activo=True
+        ).order_by(Servicio.nombre).all()
+        if lista:
+            resultado.append({
+                "id": int(categoria.id),
+                "nombre": categoria.nombre,
+                "servicios": [{
+                    "id": int(servicio.id),
+                    "nombre": servicio.nombre,
+                    "descripcion": servicio.descripcion or "",
+                    "requiere_certificacion": bool(servicio.requiere_certificacion),
+                } for servicio in lista]
+            })
+    return jsonify(ok=True, categorias=resultado)
 
 
 @prestadores_bp.post("/api/sugerir-especialidades")

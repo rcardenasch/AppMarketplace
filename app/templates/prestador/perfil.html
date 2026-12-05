@@ -18,56 +18,52 @@
           <div class="col-md-4"><label class="form-label">Distrito</label><input class="form-control" name="distrito" value="{{ (ubicacion.distrito if ubicacion else perfil.distrito) or '' }}" required></div>
           <div class="col-md-6"><label class="form-label">Ciudad / localidad de referencia</label><input class="form-control" name="ciudad" value="{{ perfil.ciudad }}" required></div>
           <div class="col-12">
-            <label class="form-label">¿Qué trabajos puedes realizar?</label>
-            <textarea class="form-control" id="especialidad-texto" rows="2" placeholder="Ej. Instalo sanitarios, reparo fugas, cambio tuberías y griferías..."></textarea>
-            <div class="form-text">Escribe con tus propias palabras. Te sugeriremos categorías y servicios; puedes seleccionar varios.</div>
-            <div id="especialidad-feedback" class="small text-secondary mt-2" aria-live="polite"></div>
-            <div id="especialidad-sugerencias" class="d-flex flex-wrap gap-2 mt-2"></div>
-          </div>
-          <div class="col-12">
-            <label class="form-label">Servicios que realizas</label>
-            <input class="form-control mb-2" id="buscar-servicio-perfil" placeholder="Filtrar servicios por nombre o categoría...">
-            <div id="servicios-prestador" class="accordion">
-              {% for grupo in servicios_por_categoria %}
-              <div class="accordion-item servicio-categoria-item mb-2 border rounded" data-categoria-nombre="{{ grupo.categoria.nombre|lower }}">
-                <h2 class="accordion-header">
-                  <button class="accordion-button collapsed py-2" type="button" data-bs-toggle="collapse" data-bs-target="#servicios-cat-{{ grupo.categoria.id }}">
-                    <span class="fw-semibold">{{ grupo.categoria.nombre }}</span>
-                    <span class="badge text-bg-light ms-2">{{ grupo.servicios|length }} servicios</span>
-                  </button>
-                </h2>
-                <div id="servicios-cat-{{ grupo.categoria.id }}" class="accordion-collapse collapse">
-                  <div class="accordion-body">
-                    <div class="row g-2">
-                    {% for s in grupo.servicios %}
-                      <div class="col-md-6 servicio-prestador-item" data-nombre="{{ s.nombre|lower }}">
-                        <label class="form-check border rounded p-3 ps-5 h-100">
-                          <input class="form-check-input" type="checkbox" name="servicio_ids" value="{{ s.id }}" {{ 'checked' if s.id in servicios_seleccionados else '' }}>
-                          <span class="form-check-label">{{ s.nombre }}</span>
-                        </label>
-                      </div>
-                    {% endfor %}
-                    </div>
-                  </div>
-                </div>
-              </div>
-              {% else %}
-              <p class="text-secondary small">Todavía no hay servicios activos en el catálogo.</p>
-              {% endfor %}
+            <label class="form-label" for="especialidad-texto">¿Qué trabajos puedes realizar?</label>
+            <textarea class="form-control" id="especialidad-texto" rows="2"
+              placeholder="Ej. Instalo sanitarios, reparo fugas, cambio tuberías y griferías..."></textarea>
+            <div class="form-text">Describe tus trabajos para encontrar las categorías y servicios del catálogo.</div>
+            <div class="d-flex align-items-center gap-2 mt-2" aria-live="polite">
+              <span id="especialidad-spinner" class="spinner-border spinner-border-sm text-primary d-none" role="status" aria-hidden="true"></span>
+              <span id="especialidad-feedback" class="small text-secondary">Escribe al menos 12 caracteres para recibir recomendaciones.</span>
             </div>
+            <div id="especialidad-sugerencias" class="d-flex flex-wrap gap-2 mt-2" aria-live="polite"></div>
           </div>
           <div class="col-12">
-            <details><summary class="small text-secondary">Ver categorías generales (compatibilidad)</summary>
-              <div class="row g-2 mt-2">
+            <details id="categorias-compatibilidad" class="border rounded-3 p-3">
+              <summary class="small text-secondary fw-semibold">Ver categorías generales (compatibilidad)</summary>
+              <p class="form-text mt-2 mb-2">Este apartado conserva la selección de categorías generales utilizada por las funciones de compatibilidad. Puedes marcar categorías aunque todavía no hayas seleccionado un servicio específico.</p>
+              <div class="row g-2 mt-1">
                 {% for c in categorias %}
-                <div class="col-md-6"><label class="form-check border rounded p-3 ps-5"><input class="form-check-input" type="checkbox" name="categoria_ids" value="{{ c.id }}" id="cat{{ c.id }}" {{ 'checked' if c in perfil.categorias else '' }}><span class="form-check-label">{{ c.nombre }}</span></label></div>
+                <div class="col-md-6">
+                  <label class="form-check border rounded p-3 ps-5 h-100">
+                    <input class="form-check-input" type="checkbox" name="categoria_ids" value="{{ c.id }}" id="cat{{ c.id }}" {{ 'checked' if c in perfil.categorias else '' }}>
+                    <span class="form-check-label">{{ c.nombre }}</span>
+                  </label>
+                </div>
                 {% endfor %}
               </div>
             </details>
           </div>
+          <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <label class="form-label fw-semibold mb-0">Servicios que realizas</label>
+              <span class="badge text-bg-primary" id="contador-servicios">{{ servicios_seleccionados|length }} seleccionados</span>
+            </div>
+            <div id="servicios-seleccionados" class="border rounded-3 p-3">
+              {% for relacion in perfil.servicios_asociados if relacion.servicio and relacion.servicio.activo %}
+                <span class="badge rounded-pill text-bg-light text-dark border me-1 mb-1">
+                  {{ relacion.servicio.categoria.nombre }} · {{ relacion.servicio.nombre }}
+                </span>
+              {% else %}
+                <p class="text-secondary small mb-0" id="sin-servicios">Aún no has seleccionado servicios. Describe tus trabajos y explora el catálogo.</p>
+              {% endfor %}
+            </div>
+            <div id="servicios-hidden"></div>
+          </div>
         </div>
         <button class="btn btn-primary mt-4">Guardar perfil</button>
       </form>
+
     </div>
   </div>
   <div class="col-xl-5">
@@ -115,92 +111,167 @@
 {% endblock %}
 {% block scripts %}
 <script>
-document.getElementById('buscar-servicio-perfil')?.addEventListener('input', e => {
-  const term = e.target.value.trim().toLocaleLowerCase();
-  document.querySelectorAll('.servicio-categoria-item').forEach(group => {
-    const categoryMatch = (group.dataset.categoriaNombre || '').includes(term);
-    let visible = 0;
-    group.querySelectorAll('.servicio-prestador-item').forEach(item => {
-      const match = !term || categoryMatch || (item.dataset.nombre || '').includes(term);
-      item.classList.toggle('d-none', !match);
-      if (match) visible++;
-    });
-    group.classList.toggle('d-none', Boolean(term) && visible === 0);
-    if (term && visible) bootstrap.Collapse.getOrCreateInstance(group.querySelector('.accordion-collapse'), {toggle:false}).show();
-  });
-});
-const especialidadInput = document.getElementById('especialidad-texto');
-let especialidadTimer = null;
-especialidadInput?.addEventListener('input', () => {
-  clearTimeout(especialidadTimer);
-  const texto = especialidadInput.value.trim();
+(() => {
+  const form = document.getElementById('perfilForm');
+  const inputTexto = document.getElementById('especialidad-texto');
+  const selectedContainer = document.getElementById('servicios-seleccionados');
+  const hiddenContainer = document.getElementById('servicios-hidden');
+  const suggestionsContainer = document.getElementById('especialidad-sugerencias');
   const feedback = document.getElementById('especialidad-feedback');
-  const contenedor = document.getElementById('especialidad-sugerencias');
-  contenedor.replaceChildren();
-  if (texto.length < 12) { feedback.textContent = 'Describe al menos una actividad concreta para recibir sugerencias.'; return; }
-  feedback.textContent = 'Buscando categorías y servicios relacionados...';
-  especialidadTimer = setTimeout(async () => {
-    try {
-      const {response,data} = await apiFetch('{{ url_for("prestadores.sugerir_especialidades") }}', {
-        method:'POST', body:JSON.stringify({texto})
+  const spinner = document.getElementById('especialidad-spinner');
+  const suggestionsUrl = {{ url_for("prestadores.sugerir_especialidades")|tojson }};
+  const initial = [
+    {% for relacion in perfil.servicios_asociados if relacion.servicio and relacion.servicio.activo %}
+      {id: {{ relacion.servicio.id }}, nombre: {{ relacion.servicio.nombre|tojson }}, categoria: {{ relacion.servicio.categoria.nombre|tojson }}},
+    {% endfor %}
+  ];
+  const selected = new Map(initial.map(item => [Number(item.id), item]));
+  let suggestionsTimer = null;
+  let suggestionsRequest = 0;
+
+  function setSearching(searching) {
+    spinner.classList.toggle('d-none', !searching);
+    spinner.setAttribute('aria-hidden', searching ? 'false' : 'true');
+  }
+
+  function syncSuggestionButtons() {
+    suggestionsContainer.querySelectorAll('[data-service-id]').forEach(button => {
+      const isSelected = selected.has(Number(button.dataset.serviceId));
+      button.classList.toggle('btn-success', isSelected);
+      button.classList.toggle('btn-outline-primary', !isSelected);
+      const label = `${button.dataset.category} · ${button.dataset.service}`;
+      button.textContent = isSelected ? `✓ ${label}` : `+ ${label}`;
+      button.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+    });
+  }
+
+  function renderSelected() {
+    selectedContainer.replaceChildren();
+    hiddenContainer.replaceChildren();
+    if (!selected.size) {
+      const empty = document.createElement('p');
+      empty.className = 'text-secondary small mb-0';
+      empty.textContent = 'Aún no has seleccionado servicios. Describe tus trabajos para recibir recomendaciones.';
+      selectedContainer.appendChild(empty);
+    } else {
+      selected.forEach(item => {
+        const chip = document.createElement('span');
+        chip.className = 'badge rounded-pill text-bg-success me-1 mb-1';
+        chip.textContent = `✓ ${item.categoria} · ${item.nombre}`;
+        selectedContainer.appendChild(chip);
+        const hidden = document.createElement('input');
+        hidden.type = 'hidden'; hidden.name = 'servicio_ids'; hidden.value = item.id;
+        hiddenContainer.appendChild(hidden);
       });
-      if (!response.ok || !data.ok) throw Error(data.message || 'No se pudo clasificar.');
-      if (!data.sugerencias?.length) { feedback.textContent = 'No encontramos coincidencias confiables. Puedes seleccionar los servicios manualmente.'; return; }
-      feedback.textContent = 'Sugerencias relacionadas. Selecciona todas las que correspondan:';
-      data.sugerencias.forEach(s => {
-        if (!s.servicio_id) return;
-        const label = document.createElement('label');
-        label.className = 'btn btn-sm btn-outline-primary';
-        const toggle = document.createElement('input');
-        toggle.className = 'form-check-input me-1';
-        toggle.type = 'checkbox';
-        const text = document.createElement('span');
-        text.textContent = `${s.categoria}${s.servicio ? ' · ' + s.servicio : ''}`;
-        label.append(toggle, text);
-        toggle.addEventListener('change', ev => {
-          const checkbox = document.querySelector(`#servicios-prestador input[value="${s.servicio_id}"]`);
-          if (checkbox) { checkbox.checked = ev.target.checked; checkbox.dispatchEvent(new Event('change', {bubbles:true})); }
+    }
+    document.getElementById('contador-servicios').textContent = `${selected.size} seleccionados`;
+    syncSuggestionButtons();
+    validarServiciosPerfil();
+  }
+
+  function toggleService(service) {
+    const id = Number(service.id);
+    if (selected.has(id)) selected.delete(id);
+    else selected.set(id, {id, nombre:service.nombre, categoria:service.categoria});
+    renderSelected();
+  }
+
+  function renderSuggestions(items) {
+    suggestionsContainer.replaceChildren();
+    const unique = new Map();
+    (items || []).filter(item => item.servicio_id).forEach(item => {
+      const id = Number(item.servicio_id);
+      if (!unique.has(id)) unique.set(id, item);
+    });
+    if (!unique.size) {
+      feedback.textContent = 'No encontramos coincidencias. Prueba describiendo tus actividades con otras palabras.';
+      return;
+    }
+    feedback.textContent = 'Selecciona los servicios recomendados. Puedes volver a hacer clic para deseleccionarlos.';
+    unique.forEach(item => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn btn-sm btn-outline-primary';
+      button.dataset.serviceId = Number(item.servicio_id);
+      button.dataset.category = item.categoria || 'General';
+      button.dataset.service = item.servicio || 'Servicio';
+      button.addEventListener('click', () => toggleService({
+        id: item.servicio_id,
+        categoria: item.categoria || 'General',
+        nombre: item.servicio || 'Servicio'
+      }));
+      suggestionsContainer.appendChild(button);
+    });
+    syncSuggestionButtons();
+  }
+
+  inputTexto.addEventListener('input', () => {
+    clearTimeout(suggestionsTimer);
+    const text = inputTexto.value.trim();
+    const requestId = ++suggestionsRequest;
+    setSearching(false);
+    suggestionsContainer.replaceChildren();
+    if (text.length < 12) {
+      feedback.textContent = 'Escribe al menos 12 caracteres para recibir recomendaciones.';
+      return;
+    }
+    feedback.textContent = 'Preparando búsqueda de servicios relacionados...';
+    suggestionsTimer = setTimeout(async () => {
+      if (requestId !== suggestionsRequest) return;
+      setSearching(true);
+      feedback.textContent = 'Buscando servicios relacionados con tus actividades...';
+      try {
+        const {response, data} = await apiFetch(suggestionsUrl, {
+          method:'POST', body:JSON.stringify({texto:text})
         });
-        contenedor.appendChild(label);
-      });
-    } catch (error) { feedback.textContent = error.message; }
-  }, 500);
-});
-
-const perfilForm = document.getElementById('perfilForm');
-const perfilSave = perfilForm.querySelector('button[type="submit"],button:not([type])');
-function validarServiciosPerfil() {
-  const hayServicio = perfilForm.querySelectorAll('[name="servicio_ids"]:checked').length > 0;
-  const camposValidos = [...perfilForm.querySelectorAll('[required]')].every(campo =>
-    campo.checkValidity() && String(campo.value || '').trim().length > 0
-  );
-  perfilSave.disabled = !(hayServicio && camposValidos);
-  perfilSave.classList.toggle('is-locked', perfilSave.disabled);
-}
-perfilForm.addEventListener('change', validarServiciosPerfil);
-validarServiciosPerfil();
-
-perfilForm.addEventListener('submit', async e => {
-  e.preventDefault();
-  const f = e.currentTarget;
-  const payload = {
-    descripcion: f.descripcion.value,
-    experiencia_anios: f.experiencia_anios.value,
-    ciudad: f.ciudad.value,
-    departamento: f.departamento.value,
-    provincia: f.provincia.value,
-    distrito: f.distrito.value,
-    servicio_ids: [...f.querySelectorAll('[name="servicio_ids"]:checked')].map(x => Number(x.value)),
-    categoria_ids: [...f.querySelectorAll('[name="categoria_ids"]:checked')].map(x => Number(x.value))
-  };
-  const {response, data} = await apiFetch('{{ url_for("prestadores.actualizar_mi_perfil") }}', {
-    method: 'POST', body: JSON.stringify(payload)
+        if (requestId !== suggestionsRequest) return;
+        if (!response.ok || !data.ok) throw new Error(data.message || 'No se pudieron obtener sugerencias.');
+        renderSuggestions(data.sugerencias || []);
+      } catch (error) {
+        if (requestId === suggestionsRequest) feedback.textContent = error.message;
+      } finally {
+        if (requestId === suggestionsRequest) setSearching(false);
+      }
+    }, 450);
   });
-  if (!response.ok || !data.ok) return showAlert('error', data.message || 'No se pudo actualizar.');
-  await showAlert('success', data.message);
-  location.reload();
-});
 
+  function validarServiciosPerfil() {
+    const requiredValid = [...form.querySelectorAll('[required]')].every(field =>
+      field.checkValidity() && String(field.value || '').trim().length > 0
+    );
+    const save = form.querySelector('button[type="submit"],button:not([type])');
+    save.disabled = !(selected.size > 0 && requiredValid);
+  }
+  form.addEventListener('input', validarServiciosPerfil);
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const save = form.querySelector('button[type="submit"],button:not([type])');
+    if (save.disabled) return;
+    save.disabled = true;
+    const payload = {
+      descripcion: form.descripcion.value,
+      experiencia_anios: form.experiencia_anios.value,
+      ciudad: form.ciudad.value,
+      departamento: form.departamento.value,
+      provincia: form.provincia.value,
+      distrito: form.distrito.value,
+      servicio_ids: [...selected.keys()],
+      categoria_ids: [...form.querySelectorAll('[name="categoria_ids"]:checked')].map(input => Number(input.value))
+    };
+    try {
+      const {response, data} = await apiFetch('{{ url_for("prestadores.actualizar_mi_perfil") }}', {
+        method:'POST', body:JSON.stringify(payload)
+      });
+      if (!response.ok || !data.ok) throw new Error(data.message || 'No se pudo actualizar el perfil.');
+      await showAlert('success', data.message);
+      location.reload();
+    } catch (error) {
+      await showAlert('error', error.message);
+      validarServiciosPerfil();
+    }
+  });
+  renderSelected();
+})();
 document.getElementById('certificacionForm').addEventListener('submit', async e => {
   e.preventDefault();
   const form = e.currentTarget;

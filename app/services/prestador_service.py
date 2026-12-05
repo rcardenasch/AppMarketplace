@@ -63,33 +63,36 @@ class PrestadorService:
             if not departamento or not provincia or not distrito:
                 raise ValueError("Departamento, provincia y distrito son obligatorios.")
 
+            # servicio_ids representa el conjunto completo deseado (no una sola
+            # transacción). Solo se modifican las filas que realmente cambiaron.
             raw_servicios = datos.get("servicio_ids", [])
-            raw_categorias = datos.get("categoria_ids", [])
-            if not isinstance(raw_servicios, list) or not isinstance(raw_categorias, list):
-                raise ValueError("Las categorías y servicios deben enviarse como listas.")
+            if not isinstance(raw_servicios, list):
+                raise ValueError("Los servicios deben enviarse como una lista.")
 
             try:
-                servicio_ids = sorted(set(int(v) for v in raw_servicios if str(v).strip()))
-                categoria_ids = sorted(set(int(v) for v in raw_categorias if str(v).strip()))
+                servicio_ids = sorted({int(v) for v in raw_servicios if str(v).strip()})
             except (TypeError, ValueError):
-                raise ValueError("Hay identificadores de categorías o servicios no válidos.")
+                raise ValueError("Hay identificadores de servicios no válidos.")
 
             if not servicio_ids:
                 raise ValueError("Selecciona al menos un servicio que puedas realizar.")
 
-            servicios = (Servicio.query.filter(
-                Servicio.id.in_(servicio_ids), Servicio.activo.is_(True)
-            ).all())
-            if {s.id for s in servicios} != set(servicio_ids):
+            servicios = Servicio.query.filter(
+                Servicio.id.in_(servicio_ids),
+                Servicio.activo.is_(True)
+            ).all()
+            if {int(s.id) for s in servicios} != set(servicio_ids):
                 raise ValueError("Uno o más servicios seleccionados ya no están activos.")
 
-            categorias_por_servicio = {s.categoria_id for s in servicios}
-            categoria_ids = sorted(set(categoria_ids) | categorias_por_servicio)
+            # Las categorías se derivan del catálogo de servicios. Así se evita
+            # mantener categorías generales que el prestador no ofrece realmente.
+            categoria_ids = sorted({int(s.categoria_id) for s in servicios})
             categorias = Categoria.query.filter(
-                Categoria.id.in_(categoria_ids), Categoria.activo.is_(True)
+                Categoria.id.in_(categoria_ids),
+                Categoria.activo.is_(True)
             ).all()
-            if {c.id for c in categorias} != set(categoria_ids):
-                raise ValueError("Una o más categorías seleccionadas no están activas.")
+            if {int(c.id) for c in categorias} != set(categoria_ids):
+                raise ValueError("Una o más categorías de los servicios no están activas.")
 
             # Datos del perfil
             perfil.descripcion = descripcion
@@ -99,20 +102,38 @@ class PrestadorService:
             perfil.ciudad = ciudad
             perfil.distrito = distrito
 
-            # Sincronizar explícitamente las tablas puente evita conservar relaciones
-            # antiguas en la sesión ORM después de un DELETE masivo.
-            PerfilServicio.query.filter_by(perfil_id=perfil.id).delete(synchronize_session=False)
-            PerfilCategoria.query.filter_by(perfil_id=perfil.id).delete(synchronize_session=False)
-            db.session.flush()
+            # Sincronización por diferencias: conserva todos los servicios que
+            # siguen seleccionados y agrega/elimina únicamente los necesarios.
+            relaciones_actuales = PerfilServicio.query.filter_by(
+                perfil_id=perfil.id
+            ).all()
+            actuales_por_id = {int(r.servicio_id): r for r in relaciones_actuales}
+            ids_actuales = set(actuales_por_id)
+            ids_nuevos = set(servicio_ids)
 
-            db.session.add_all([
-                PerfilServicio(perfil_id=perfil.id, servicio_id=sid)
-                for sid in servicio_ids
-            ])
-            db.session.add_all([
-                PerfilCategoria(perfil_id=perfil.id, categoria_id=cid)
-                for cid in categoria_ids
-            ])
+            for servicio_id in ids_actuales - ids_nuevos:
+                db.session.delete(actuales_por_id[servicio_id])
+            for servicio_id in ids_nuevos - ids_actuales:
+                db.session.add(PerfilServicio(
+                    perfil_id=perfil.id,
+                    servicio_id=servicio_id
+                ))
+
+            categorias_actuales = PerfilCategoria.query.filter_by(
+                perfil_id=perfil.id
+            ).all()
+            categorias_por_id = {int(r.categoria_id): r for r in categorias_actuales}
+            ids_cat_actuales = set(categorias_por_id)
+            ids_cat_nuevos = set(categoria_ids)
+
+            for categoria_id in ids_cat_actuales - ids_cat_nuevos:
+                db.session.delete(categorias_por_id[categoria_id])
+            for categoria_id in ids_cat_nuevos - ids_cat_actuales:
+                db.session.add(PerfilCategoria(
+                    perfil_id=perfil.id,
+                    categoria_id=categoria_id
+                ))
+            db.session.flush()
 
             ubicacion = Ubicacion.query.filter_by(perfil_id=perfil.id).with_for_update().first()
             if ubicacion is None:

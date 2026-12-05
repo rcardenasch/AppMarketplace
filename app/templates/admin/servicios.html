@@ -27,6 +27,22 @@
         <option value="">Todos</option><option value="true">Activos</option><option value="false">Inactivos</option>
       </select>
     </div>
+    <div class="row g-2 align-items-end mt-1">
+      <div class="col-md-4">
+        <label class="form-label">Certificación</label>
+        <select class="form-select" id="certificationFilter">
+          <option value="">Todos los servicios</option>
+          <option value="true">Requieren certificación</option>
+          <option value="false">No requieren certificación</option>
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label">Registros por página</label>
+        <select class="form-select" id="pageSize">
+          <option value="10">10</option><option value="25" selected>25</option><option value="50">50</option>
+        </select>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -54,7 +70,10 @@
       {% endfor %}
       </tbody>
     </table>
-    <div class="small text-secondary" id="serviceCounter"></div>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
+      <div class="small text-secondary" id="serviceCounter" aria-live="polite"></div>
+      <nav aria-label="Paginación de servicios"><ul class="pagination pagination-sm mb-0" id="servicesPagination"></ul></nav>
+    </div>
   </div>
 </div>
 <!-- MODAL DE CREACIÓN / EDICIÓN -->
@@ -159,6 +178,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const updateUrl = id => form.dataset.updateUrlTemplate.replace('999999', encodeURIComponent(id));
   const stateUrl = id => form.dataset.stateUrlTemplate.replace('999999', encodeURIComponent(id));
   let busy = false;
+  let currentPage = 1;
 
   const $ = id => document.getElementById(id);
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -232,7 +252,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const old = document.getElementById(`service-row-${s.id}`);
     if (old) old.outerHTML = rowHtml(s);
     else { document.getElementById('emptyServices')?.remove(); body.insertAdjacentHTML('afterbegin', rowHtml(s)); }
-    applyFilters();
+    applyFilters(true);
   }
 
   $('newService').addEventListener('click', () => {
@@ -290,19 +310,50 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  function applyFilters() {
+  function applyFilters(resetPage = false) {
+    if (resetPage) currentPage = 1;
     const term = $('serviceSearch').value.toLowerCase().trim();
-    const category = $('categoryFilter').value, status = $('statusFilter').value;
-    let visible = 0;
-    body.querySelectorAll('tr[data-id]').forEach(row => {
-      const match = row.textContent.toLowerCase().includes(term)
-        && (!category || row.dataset.category === category)
-        && (!status || row.dataset.active === status);
-      row.classList.toggle('d-none', !match); if (match) visible++;
-    });
-    $('serviceCounter').textContent = `${visible} servicio(s) mostrado(s)`;
+    const category = $('categoryFilter').value;
+    const status = $('statusFilter').value;
+    const certification = $('certificationFilter').value;
+    const pageSize = Number($('pageSize').value) || 25;
+    const rows = [...body.querySelectorAll('tr[data-id]')];
+    const filtered = rows.filter(row =>
+      row.textContent.toLowerCase().includes(term)
+      && (!category || row.dataset.category === category)
+      && (!status || row.dataset.active === status)
+      && (!certification || row.dataset.requiresCert === certification)
+    );
+    const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+    currentPage = Math.min(currentPage, totalPages);
+    const start = (currentPage - 1) * pageSize;
+    const visibleRows = new Set(filtered.slice(start, start + pageSize));
+    rows.forEach(row => row.classList.toggle('d-none', !visibleRows.has(row)));
+    $('serviceCounter').textContent = filtered.length
+      ? `Mostrando ${start + 1}–${Math.min(start + pageSize, filtered.length)} de ${filtered.length} servicio(s)`
+      : 'No se encontraron servicios con los filtros seleccionados.';
+
+    const pagination = $('servicesPagination');
+    pagination.replaceChildren();
+    const addPage = (label, page, disabled = false, active = false, aria = '') => {
+      const li = document.createElement('li');
+      li.className = `page-item${disabled ? ' disabled' : ''}${active ? ' active' : ''}`;
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'page-link'; button.textContent = label;
+      if (aria) button.setAttribute('aria-label', aria);
+      button.disabled = disabled;
+      button.addEventListener('click', () => { currentPage = page; applyFilters(); });
+      li.appendChild(button); pagination.appendChild(li);
+    };
+    addPage('«', currentPage - 1, currentPage === 1, false, 'Página anterior');
+    const first = Math.max(1, currentPage - 2), last = Math.min(totalPages, currentPage + 2);
+    for (let page = first; page <= last; page++) addPage(String(page), page, false, page === currentPage);
+    addPage('»', currentPage + 1, currentPage === totalPages, false, 'Página siguiente');
   }
-  ['serviceSearch','categoryFilter','statusFilter'].forEach(id => $(id).addEventListener(id==='serviceSearch'?'input':'change', applyFilters));
+  $('serviceSearch').addEventListener('input', () => applyFilters(true));
+  ['categoryFilter','statusFilter','certificationFilter','pageSize'].forEach(id =>
+    $(id).addEventListener('change', () => applyFilters(true))
+  );
   applyFilters();
 });
 </script>
