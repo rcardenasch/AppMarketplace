@@ -27,15 +27,33 @@
           <div class="col-12">
             <label class="form-label">Servicios que realizas</label>
             <input class="form-control mb-2" id="buscar-servicio-perfil" placeholder="Filtrar servicios por nombre o categoría...">
-            <div class="row g-2" id="servicios-prestador">
-              {% for s in servicios %}
-              <div class="col-md-6 col-xl-4 servicio-prestador-item" data-categoria="{{ s.categoria_id }}" data-nombre="{{ s.nombre|lower }}">
-                <label class="form-check border rounded p-3 ps-5 h-100">
-                  <input class="form-check-input" type="checkbox" name="servicio_ids" value="{{ s.id }}" {{ 'checked' if s.id in servicios_seleccionados else '' }}>
-                  <span class="form-check-label"><strong>{{ s.nombre }}</strong><small class="d-block text-secondary">{{ s.categoria.nombre }}</small></span>
-                </label>
+            <div id="servicios-prestador" class="accordion">
+              {% for grupo in servicios_por_categoria %}
+              <div class="accordion-item servicio-categoria-item mb-2 border rounded" data-categoria-nombre="{{ grupo.categoria.nombre|lower }}">
+                <h2 class="accordion-header">
+                  <button class="accordion-button collapsed py-2" type="button" data-bs-toggle="collapse" data-bs-target="#servicios-cat-{{ grupo.categoria.id }}">
+                    <span class="fw-semibold">{{ grupo.categoria.nombre }}</span>
+                    <span class="badge text-bg-light ms-2">{{ grupo.servicios|length }} servicios</span>
+                  </button>
+                </h2>
+                <div id="servicios-cat-{{ grupo.categoria.id }}" class="accordion-collapse collapse">
+                  <div class="accordion-body">
+                    <div class="row g-2">
+                    {% for s in grupo.servicios %}
+                      <div class="col-md-6 servicio-prestador-item" data-nombre="{{ s.nombre|lower }}">
+                        <label class="form-check border rounded p-3 ps-5 h-100">
+                          <input class="form-check-input" type="checkbox" name="servicio_ids" value="{{ s.id }}" {{ 'checked' if s.id in servicios_seleccionados else '' }}>
+                          <span class="form-check-label">{{ s.nombre }}</span>
+                        </label>
+                      </div>
+                    {% endfor %}
+                    </div>
+                  </div>
+                </div>
               </div>
-              {% else %}<p class="text-secondary small">Todavía no hay servicios activos en el catálogo.</p>{% endfor %}
+              {% else %}
+              <p class="text-secondary small">Todavía no hay servicios activos en el catálogo.</p>
+              {% endfor %}
             </div>
           </div>
           <div class="col-12">
@@ -99,9 +117,16 @@
 <script>
 document.getElementById('buscar-servicio-perfil')?.addEventListener('input', e => {
   const term = e.target.value.trim().toLocaleLowerCase();
-  document.querySelectorAll('.servicio-prestador-item').forEach(item => {
-    const text = `${item.dataset.nombre || ''} ${item.textContent}`.toLocaleLowerCase();
-    item.classList.toggle('d-none', term && !text.includes(term));
+  document.querySelectorAll('.servicio-categoria-item').forEach(group => {
+    const categoryMatch = (group.dataset.categoriaNombre || '').includes(term);
+    let visible = 0;
+    group.querySelectorAll('.servicio-prestador-item').forEach(item => {
+      const match = !term || categoryMatch || (item.dataset.nombre || '').includes(term);
+      item.classList.toggle('d-none', !match);
+      if (match) visible++;
+    });
+    group.classList.toggle('d-none', Boolean(term) && visible === 0);
+    if (term && visible) bootstrap.Collapse.getOrCreateInstance(group.querySelector('.accordion-collapse'), {toggle:false}).show();
   });
 });
 const especialidadInput = document.getElementById('especialidad-texto');

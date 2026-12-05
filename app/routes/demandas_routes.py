@@ -100,28 +100,41 @@ def mis_solicitudes():
 @login_required
 @roles_required("CLIENTE")
 def cancelar_demanda(demanda_id):
-    demanda = db.session.get(Demanda, demanda_id)
-    if not demanda or demanda.cliente_id != current_user.id:
-        return jsonify(ok=False, message="No se encontró la demanda o no tienes permiso."), 404
-    if demanda.estado not in ("PUBLICADA", "EN_MATCHING", "EN_PROCESO"):
-        return jsonify(ok=False, message="Esta demanda ya está cerrada y no se puede cancelar."), 409
-    motivo = ((request.get_json(silent=True) or {}).get("motivo") or "Cancelada por el cliente").strip()
-    if demanda.estado == "EN_PROCESO":
-        aceptado = Matching.query.filter_by(demanda_id=demanda.id, estado="ACEPTADO").first()
+    try:
+        demanda = Demanda.query.filter_by(id=demanda_id, cliente_id=current_user.id).with_for_update().first()
+        if not demanda:
+            return jsonify(ok=False, message="No se encontró la demanda o no tienes permiso."), 404
+        if demanda.estado not in ("PUBLICADA", "EN_MATCHING", "EN_PROCESO"):
+            return jsonify(ok=False, message="Esta demanda ya está cerrada y no se puede cancelar."), 409
+
+        payload = request.get_json(silent=True) or {}
+        motivo = str(payload.get("motivo") or "Cancelada por el cliente").strip()
+        aceptado = (Matching.query.filter_by(demanda_id=demanda.id, estado="ACEPTADO")
+                    .with_for_update().first())
+
+        # Si ya se confirmó un prestador, dejar constancia y avisarle antes de cerrar.
         if aceptado:
             perfil = db.session.get(PerfilProfesional, aceptado.perfil_id)
             if perfil:
-                db.session.add(EventoDemanda(demanda_id=demanda.id, matching_id=aceptado.id,
+                db.session.add(EventoDemanda(
+                    demanda_id=demanda.id, matching_id=aceptado.id,
                     remitente_id=current_user.id, destinatario_id=perfil.usuario_id,
-                    tipo="CANCELACION_CLIENTE", mensaje="El cliente canceló la demanda. " + motivo))
-    demanda.estado = "CANCELADA"
-    for match in Matching.query.filter_by(demanda_id=demanda.id).all():
-        if match.estado != "ACEPTADO":
-            match.estado = "CANCELADO"
-        elif match.estado == "ACEPTADO":
-            match.estado = "CANCELADO_CLIENTE"
-    db.session.commit()
-    return jsonify(ok=True, message="Demanda cancelada correctamente.")
+                    tipo="CANCELACION_CLIENTE",
+                    mensaje="El cliente canceló la demanda. Motivo: {}".format(motivo)
+                ))
+
+        for match in Matching.query.filter_by(demanda_id=demanda.id).with_for_update().all():
+            if match.estado == "ACEPTADO":
+                match.estado = "CANCELADO_CLIENTE"
+            elif match.estado not in ("CANCELADO", "CANCELADO_CLIENTE", "CANCELADO_PRESTADOR"):
+                match.estado = "CANCELADO"
+        demanda.estado = "CANCELADA"
+        db.session.commit()
+        return jsonify(ok=True, message="Demanda cancelada correctamente. Se notificó al prestador confirmado." if aceptado else "Demanda cancelada correctamente.")
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Error al cancelar demanda %s", demanda_id)
+        return jsonify(ok=False, message="No fue posible cancelar la demanda. Inténtalo nuevamente."), 500
 
 
 from functools import lru_cache
