@@ -716,10 +716,13 @@ body.sidebar-collapsed .sidebar-link i { font-size:19px; }
 .mobile-bottom-nav { z-index:1040; }
 .chat-unread-dot { position:absolute;top:-7px;right:-7px;min-width:18px;height:18px;padding:0 4px;border-radius:20px;background:#e53935;color:white;border:2px solid white;font-size:10px;font-weight:700;display:grid;place-items:center; }
 .chat-messages { height: min(52vh,420px);overflow:auto;background:var(--bs-tertiary-bg,#f7f8fc); }
-.chat-row { margin-bottom:14px;max-width:86%; }
-.chat-row.mine { margin-left:auto;text-align:right; }
+.chat-row { margin-bottom:14px;max-width:86%;display:flex;flex-direction:column;align-items:flex-start; }
+.chat-row.cliente { margin-left:auto;align-items:flex-end;text-align:right; }
+.chat-row.prestador { margin-right:auto;align-items:flex-start;text-align:left; }
 .chat-bubble { display:inline-block;padding:10px 13px;border-radius:15px 15px 15px 4px;background:#fff;color:#202638;box-shadow:0 2px 8px rgba(0,0,0,.05);text-align:left;white-space:pre-wrap;overflow-wrap:anywhere; }
-.chat-row.mine .chat-bubble { background:#dce7ff;color:#17265f;border-radius:15px 15px 4px 15px; }
+.chat-row.cliente .chat-bubble { background:#dce7ff;color:#17265f;border-radius:15px 15px 4px 15px; }
+.chat-row.prestador .chat-bubble { background:#fff;color:#202638; }
+.chat-row.cliente .chat-read { text-align:right; }
 .chat-read { display:block;font-size:10px;color:#74809b;margin-top:3px; }
 .chat-attachment { display:inline-flex;align-items:center;gap:6px;color:inherit;font-size:12px;text-decoration:underline;overflow-wrap:anywhere; }
 .is-locked { opacity:.55;cursor:not-allowed!important; }

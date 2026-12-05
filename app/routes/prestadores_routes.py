@@ -17,6 +17,11 @@ def mi_perfil():
         abort(404)
     categorias = Categoria.query.filter_by(activo=True).order_by(Categoria.nombre).all()
     servicios = Servicio.query.filter_by(activo=True).order_by(Servicio.nombre).all()
+    servicios_por_categoria = []
+    for categoria in categorias:
+        lista = [servicio for servicio in servicios if servicio.categoria_id == categoria.id]
+        if lista:
+            servicios_por_categoria.append({"categoria": categoria, "servicios": lista})
     certificaciones = CertificacionService.listar_por_perfil(perfil.id)
     servicios_seleccionados = [s.id for s in perfil.servicios_asociados] if perfil.servicios_asociados else []
     ubicacion = perfil.ubicacion
@@ -26,6 +31,7 @@ def mi_perfil():
         perfil=perfil,
         categorias=categorias,
         servicios=servicios,
+        servicios_por_categoria=servicios_por_categoria,
         servicios_seleccionados=servicios_seleccionados,
         ubicacion=ubicacion,
         certificaciones=certificaciones
@@ -58,6 +64,11 @@ def actualizar_mi_perfil():
         })
     except ValueError as exc:
         return jsonify({"ok": False, "message": str(exc)}), 400
+    except Exception:
+        from app.extensions.database import db
+        db.session.rollback()
+        current_app.logger.exception("Error al actualizar el perfil del prestador %s", current_user.id)
+        return jsonify({"ok": False, "message": "No se pudo guardar el perfil. Verifica los datos e inténtalo nuevamente."}), 500
 
 
 @prestadores_bp.post("/certificaciones")

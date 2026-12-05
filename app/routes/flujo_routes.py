@@ -70,8 +70,9 @@ def conversacion_matching(matching_id):
         return jsonify(ok=True, mensajes=[{
             "id": m.id, "mensaje": m.mensaje or "", "tipo": m.tipo,
             "remitente": m.remitente.nombre_completo,
-            #"es_mio": m.remitente_id == current_user.id,
-            #"leido": bool(m.leido) if m.es_mio else True,
+            "es_mio": m.remitente_id == current_user.id,
+            "es_cliente": m.remitente_id == demanda.cliente_id,
+            "leido": bool(m.leido) if m.remitente_id == current_user.id else False,
             "fecha": m.created_at.strftime("%d/%m/%Y %H:%M"),
             "archivo_nombre": m.archivo_nombre,
             "archivo_mime": m.archivo_mime,
@@ -157,23 +158,42 @@ def mensajes_no_leidos():
 @flujo_bp.post("/matches/<int:matching_id>/cancelar-servicio")
 @roles_required("PRESTADOR")
 def cancelar_servicio_prestador(matching_id):
-    perfil = current_user.perfil_profesional
-    match = db.session.get(Matching, matching_id)
-    if not perfil or not match or match.perfil_id != perfil.id:
-        abort(404)
-    demanda = db.session.get(Demanda, match.demanda_id)
-    if match.estado != "ACEPTADO" or demanda.estado != "EN_PROCESO":
-        return jsonify(ok=False, message="Solo puedes cancelar un servicio que tienes aceptado y está en proceso."), 409
-    data = request.get_json(silent=True) or {}
-    motivo = (data.get("motivo") or "").strip()
-    if len(motivo) < 5:
-        return jsonify(ok=False, message="Indica brevemente el motivo de la cancelación."), 400
-    match.estado = "CANCELADO_PRESTADOR"
-    demanda.estado = "PUBLICADA"
-    _evento(demanda.id, match.id, demanda.cliente_id, "CANCELACION_PRESTADOR",
-            f"El prestador canceló el servicio. Motivo: {motivo}. La demanda volvió a estar disponible para buscar otro prestador.")
-    db.session.commit()
-    return jsonify(ok=True, message="Servicio cancelado. La demanda volvió a estar disponible para otros prestadores.")
+    try:
+        perfil = current_user.perfil_profesional
+        match = Matching.query.filter_by(id=matching_id).with_for_update().first()
+        if not perfil or not match or match.perfil_id != perfil.id:
+            return jsonify(ok=False, message="No se encontró el servicio o no tienes permiso."), 404
+        demanda = Demanda.query.filter_by(id=match.demanda_id).with_for_update().first()
+        if not demanda:
+            return jsonify(ok=False, message="No se encontró la demanda asociada."), 404
+
+        if match.estado != "ACEPTADO" or demanda.estado != "EN_PROCESO":
+            return jsonify(ok=False, message="El servicio ya no está activo o no figura como confirmado."), 409
+
+        data = request.get_json(silent=True) or {}
+        motivo = str(data.get("motivo") or "").strip()
+        if len(motivo) < 5:
+            return jsonify(ok=False, message="Indica brevemente el motivo de la cancelación."), 400
+
+        # Se actualiza la relación confirmada y se devuelve la demanda al estado
+        # publicable para que el cliente pueda elegir otro prestador.
+        match.estado = "CANCELADO_PRESTADOR"
+        demanda.estado = "PUBLICADA"
+        db.session.add(EventoDemanda(
+            demanda_id=demanda.id,
+            matching_id=match.id,
+            remitente_id=current_user.id,
+            destinatario_id=demanda.cliente_id,
+            tipo="CANCELACION_PRESTADOR",
+            mensaje="El prestador canceló el servicio. Motivo: {}. La demanda vuelve a estar disponible.".format(motivo)
+        ))
+        db.session.commit()
+        return jsonify(ok=True, message="Servicio cancelado. La demanda volvió a estar disponible para otros prestadores.")
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Error al cancelar servicio del matching %s", matching_id)
+        return jsonify(ok=False, message="No fue posible cancelar el servicio. Revisa el estado de la demanda e inténtalo nuevamente."), 500
+
 
 @flujo_bp.get("/notificaciones/api")
 @roles_required("CLIENTE", "PRESTADOR")

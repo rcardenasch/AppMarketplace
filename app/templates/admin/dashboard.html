@@ -12,6 +12,12 @@
   </div>
   {% endfor %}
 </div>
+{% if prestadores_por_activar %}
+<div class="alert alert-warning d-flex align-items-center justify-content-between gap-3 mt-3 mb-0" role="alert">
+  <div><i class="bi bi-person-check me-2"></i><strong>{{ prestadores_por_activar }} prestador(es) por activar.</strong> Revisa sus perfiles y certificaciones para habilitarlos.</div>
+  <a class="btn btn-sm btn-outline-dark flex-shrink-0" href="{{ url_for('admin.prestadores', estado='PENDIENTE') }}">Revisar</a>
+</div>
+{% endif %}
 <div class="row g-3 mt-2">
   <div class="col-lg-8"><div class="panel-card h-100"><h5 class="fw-bold">Gestión del marketplace</h5><p class="text-secondary">Administra profesionales, revisa credenciales y mantén actualizado el catálogo.</p><div class="d-flex flex-wrap gap-2"><a class="btn btn-primary" href="{{ url_for('admin.prestadores') }}">Administrar prestadores</a><a class="btn btn-outline-primary" href="{{ url_for('certificaciones.index') }}">Revisar certificaciones</a><a class="btn btn-outline-secondary" href="{{ url_for('catalogo.categorias') }}">Gestionar catálogo</a><a class="btn btn-outline-secondary" href="{{ url_for('admin.auditoria') }}">Ver auditoría</a></div></div></div>
   <div class="col-lg-4"><div class="panel-card h-100"><h6 class="fw-bold">Regla de habilitación</h6><div class="d-flex align-items-center gap-3 mt-3"><div class="quality-icon"><i class="bi bi-patch-check"></i></div><div><div class="fw-semibold">Certificación vigente</div><small class="text-secondary">Un prestador solo puede activarse si tiene al menos una certificación aprobada y vigente.</small></div></div></div></div>

@@ -16,6 +16,7 @@ def dashboard():
         "admin/dashboard.html",
         total_usuarios=Usuario.query.count(),
         total_prestadores=PerfilProfesional.query.count(),
+        prestadores_por_activar=PerfilProfesional.query.filter_by(estado="PENDIENTE").count(),
         prestadores_suspendidos=PerfilProfesional.query.filter_by(estado="SUSPENDIDO").count(),
         pendientes=Certificacion.query.filter_by(estado="PENDIENTE").count(),
         vencidas=Certificacion.query.filter_by(estado="VENCIDA").count(),
