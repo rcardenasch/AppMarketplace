@@ -1,10 +1,73 @@
 {% extends "base.html" %}
 {% block title %}Prestadores encontrados | Marketplace{% endblock %}
+
 {% block content %}
 <div class="container py-4">
-  <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-4"><div><span class="badge text-bg-success mb-2">Solicitud publicada</span><h2 class="fw-bold mb-1">Prestadores compatibles</h2><p class="text-secondary mb-0">Solicitud #{{ demanda.id }} · {{ demanda.titulo }}</p></div><a class="btn btn-outline-primary" href="{{ url_for('demandas.nueva_demanda') }}">Nueva solicitud</a></div>
-  <div class="row g-3 mb-4"><div class="col-md-4"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-secondary small">Candidatos encontrados</div><div class="display-6 fw-bold">{{ matches|length }}</div></div></div></div><div class="col-md-8"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="fw-semibold mb-2">Criterios del ranking</div><div class="d-flex flex-wrap gap-2"><span class="badge text-bg-primary">60% Compatibilidad</span><span class="badge text-bg-info">20% Reputación</span><span class="badge text-bg-success">20% Cercanía</span></div><small class="text-secondary d-block mt-2">Los prestadores deben tener perfil activo, certificación vigente y especialidad compatible.</small></div></div></div></div>
-  {% if matches %}<div class="row g-3">{% for item in matches %}<div class="col-lg-6"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="d-flex justify-content-between gap-2"><div><h5 class="fw-bold mb-1">{{ item.nombre }}</h5><div class="text-secondary small">{{ item.ciudad }}{% if item.distrito %}, {{ item.distrito }}{% endif %}</div></div><span class="badge text-bg-primary align-self-start">{{ '%.1f'|format(item.score * 100) }}%</span></div><p class="my-3">{{ item.descripcion }}</p><div class="d-flex flex-wrap gap-3 small"><span><i class="bi bi-star-fill text-warning"></i> {{ '%.1f'|format(item.puntuacion) }}/5</span><span><i class="bi bi-check-circle text-success"></i> {{ item.trabajos_completados }} trabajos</span>{% if item.distancia_km is not none %}<span><i class="bi bi-geo-alt text-danger"></i> {{ '%.2f'|format(item.distancia_km) }} km</span>{% else %}<span><i class="bi bi-geo-alt"></i> Cercanía no calculada</span>{% endif %}</div><div class="progress mt-3" style="height:7px"><div class="progress-bar" style="width:{{ item.score * 100 }}%"></div></div></div></div></div>{% endfor %}</div>
-  {% else %}<div class="alert alert-warning">No encontramos prestadores que cumplan todos los criterios en este momento. Tu solicitud quedó publicada y podrás volver a consultar cuando existan nuevos prestadores certificados.</div>{% endif %}
+  <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-4"><div><span class="badge text-bg-success mb-2">Solicitud publicada</span><h2 class="fw-bold mb-1">Prestadores compatibles</h2><p class="text-secondary mb-0">Solicitud #{{ demanda.id }} · {{ demanda.titulo }}</p></div><div class="d-flex flex-wrap gap-2">
+<button type="button" class="btn btn-outline-secondary" id="btn-rebuscar-resultados" data-demanda-id="{{ demanda.id }}"><i class="bi bi-arrow-repeat me-1"></i>Buscar nuevamente</button>
+<a class="btn btn-outline-primary" href="{{ url_for('demandas.mis_solicitudes') }}">Mis solicitudes</a>
+<a class="btn btn-primary" href="{{ url_for('demandas.nueva_demanda') }}">Nueva solicitud</a>
+{% if demanda.estado in ['PUBLICADA','EN_MATCHING','EN_PROCESO'] %}<button type="button" class="btn btn-outline-danger" id="btn-cancel-demand" data-id="{{ demanda.id }}">Cancelar demanda</button>{% endif %}
+</div></div>
+  <div class="row g-3 mb-4"><div class="col-md-4"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-secondary small">Candidatos encontrados</div><div class="display-6 fw-bold">{{ matches|length }}</div></div></div></div><div class="col-md-8"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="fw-semibold mb-2">Criterios del ranking</div><div class="d-flex flex-wrap gap-2"><span class="badge text-bg-primary">60% Compatibilidad</span><span class="badge text-bg-info">20% Reputación</span><span class="badge text-bg-success">20% Cercanía</span></div><small class="text-secondary d-block mt-2">Se consideran prestadores con perfil activo y especialidad compatible{% if demanda.servicio and demanda.servicio.requiere_certificacion %}; este servicio exige certificación aprobada y vigente{% else %}; la certificación no es obligatoria para este servicio{% endif %}.</small></div></div></div></div>
+  {% if demanda.estado == 'EN_PROCESO' %}<div class="d-flex justify-content-end mb-3"><button class="btn btn-outline-success" id="btn-complete-service" data-id="{{ demanda.id }}"><i class="bi bi-check2-all me-1"></i>Marcar servicio como concluido</button></div>{% endif %}
 </div>
+  {% if matches %}<div class="row g-3">{% for item in matches %}<div class="col-lg-6"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="d-flex justify-content-between gap-2"><div><h5 class="fw-bold mb-1">{{ item.nombre }}</h5><div class="text-secondary small">{{ item.ciudad }}{% if item.distrito %}, {{ item.distrito }}{% endif %}</div></div><span class="badge text-bg-primary align-self-start">{{ '%.1f'|format(item.score * 100) }}%</span></div><p class="my-3">{{ item.descripcion }}</p><div class="d-flex flex-wrap gap-3 small"><span><i class="bi bi-star-fill text-warning"></i> {{ '%.1f'|format(item.puntuacion) }}/5</span><span><i class="bi bi-check-circle text-success"></i> {{ item.trabajos_completados }} trabajos</span>{% if item.distancia_km is not none %}<span><i class="bi bi-geo-alt text-danger"></i> {{ '%.2f'|format(item.distancia_km) }} km</span>{% else %}<span><i class="bi bi-geo-alt"></i> Cercanía no calculada</span>{% endif %}</div><div class="progress mt-3" style="height:7px"><div class="progress-bar" style="width:{{ item.score * 100 }}%"></div></div>
+<div class="d-flex flex-wrap gap-2 mt-3">
+<button class="btn btn-sm btn-outline-primary btn-open-chat position-relative" data-id="{{ item.matching_id }}" aria-label="Abrir conversación" title="Abrir conversación"><i class="bi bi-three-dots"></i>{% if item.no_leidos %}<span class="chat-unread-dot">{{ item.no_leidos }}</span>{% endif %}</button>
+{% if item.estado in ['PENDIENTE','NOTIFICADO','PROPUESTO'] and demanda.estado in ['PUBLICADA','EN_MATCHING'] %}
+<button class="btn btn-sm btn-success btn-accept-provider" data-id="{{ item.matching_id }}"><i class="bi bi-check-circle me-1"></i>Confirmar prestador</button>
+{% elif item.estado == 'ACEPTADO' %}
+<span class="badge text-bg-success">Prestador confirmado</span>
+{% if item.telefono %}<a class="btn btn-sm btn-outline-success" href="tel:{{ item.telefono|replace(' ','') }}"><i class="bi bi-telephone me-1"></i>Llamar</a><a class="btn btn-sm btn-success" target="_blank" rel="noopener" href="https://wa.me/{{ item.telefono_whatsapp }}"><i class="bi bi-whatsapp me-1"></i>WhatsApp</a>{% endif %}
+{% endif %}
+</div></div></div></div>{% endfor %}</div>
+  {% else %}<div class="alert alert-warning">No encontramos prestadores compatibles por ahora. La solicitud quedó publicada. Verifica que existan prestadores activos en la categoría seleccionada, con su perfil y especialidad completos y una ubicación dentro de su radio de atención. La certificación solo se exige cuando el servicio la tiene configurada como obligatoria.</div>{% endif %}
+</div>
+<div class="modal fade" id="chatModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered modal-lg"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">Conversación con el prestador</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><div id="chatMessages" class="chat-messages border rounded p-3 mb-3"></div><textarea id="chatInput" class="form-control mb-2" rows="2" maxlength="2000" placeholder="Escribe un mensaje..."></textarea><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><label class="btn btn-sm btn-outline-secondary mb-0"><i class="bi bi-paperclip"></i> Adjuntar archivo<input id="chatFile" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf" hidden></label><small class="text-secondary" id="chatFileName">JPG, PNG, WEBP o PDF · Máx. 8 MB</small></div></div><div class="modal-footer"><button class="btn btn-primary" id="chatSend">Enviar</button></div></div></div></div>
+{% endblock %}
+{% block scripts %}
+<script>
+let activeChatId=null;const chatModalEl=document.getElementById('chatModal');const chatModal=new bootstrap.Modal(chatModalEl);let chatPolling=null;
+chatModalEl.addEventListener('shown.bs.modal',()=>{loadChat();chatPolling=setInterval(()=>loadChat().catch(()=>{}),4000);});
+chatModalEl.addEventListener('hidden.bs.modal',()=>{if(chatPolling)clearInterval(chatPolling);chatPolling=null;});
+function escapeChat(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+async function loadChat(){
+ const {response,data}=await apiFetch(`/matches/${activeChatId}/mensajes`);if(!response.ok||!data.ok)throw Error(data.message||'No se pudo cargar la conversación.');
+ document.getElementById('chatMessages').innerHTML=data.mensajes.map(m=>{
+  const file=m.archivo_url?`<div class="mt-2"><a class="chat-attachment" href="${m.archivo_url}" target="_blank" rel="noopener"><i class="bi bi-paperclip"></i> ${escapeChat(m.archivo_nombre||'Archivo adjunto')}</a></div>`:'';
+  const read=m.es_mio?`<span class="chat-read">${m.leido?'✓✓ Leído':'✓ Enviado'}</span>`:'';
+  return `<div class="chat-row ${m.es_mio?'mine':''}"><div class="small text-secondary mb-1">${escapeChat(m.es_mio?'Tú':m.remitente)} · ${escapeChat(m.fecha)}</div><div class="chat-bubble">${escapeChat(m.mensaje)}${file}</div>${read}</div>`;
+ }).join('')||'<p class="text-secondary">Aún no hay mensajes. Inicia la conversación para coordinar.</p>';
+ document.getElementById('chatMessages').scrollTop=999999;
+}
+document.querySelectorAll('.btn-open-chat').forEach(b=>b.addEventListener('click',async()=>{activeChatId=b.dataset.id;try{await loadChat();chatModal.show();}catch(e){showAlert('error',e.message);}}));
+document.getElementById('chatFile')?.addEventListener('change',e=>{document.getElementById('chatFileName').textContent=e.target.files[0]?.name||'JPG, PNG, WEBP o PDF · Máx. 8 MB';});
+document.getElementById('chatSend')?.addEventListener('click',async()=>{
+ const input=document.getElementById('chatInput'),file=document.getElementById('chatFile').files[0];if(!input.value.trim()&&!file)return;
+ const form=new FormData();form.append('mensaje',input.value.trim());if(file)form.append('archivo',file);
+ const {response,data}=await apiFetch(`/matches/${activeChatId}/mensajes`,{method:'POST',body:form});
+ if(!response.ok||!data.ok)return showAlert('error',data.message||'No se pudo enviar.');
+ input.value='';document.getElementById('chatFile').value='';document.getElementById('chatFileName').textContent='JPG, PNG, WEBP o PDF · Máx. 8 MB';await loadChat();
+});
+document.getElementById('btn-cancel-demand')?.addEventListener('click',async()=>{const c=await Swal.fire({title:'¿Cancelar la demanda?',text:'La solicitud dejará de estar disponible.',icon:'warning',showCancelButton:true,confirmButtonText:'Cancelar demanda',cancelButtonText:'Volver'});if(!c.isConfirmed)return;const id=document.getElementById('btn-cancel-demand').dataset.id;const {response,data}=await apiFetch(`/demandas/${id}/cancelar`,{method:'POST',body:JSON.stringify({motivo:'Cancelada por el cliente'})});if(!response.ok||!data.ok)return showAlert('error',data.message);await showAlert('success',data.message);location.href='/demandas/mis-solicitudes';});
+const refreshButton=document.getElementById('btn-rebuscar-resultados');
+if(refreshButton)refreshButton.addEventListener('click',async()=>{refreshButton.disabled=true;try{const {response,data}=await apiFetch(`/demandas/${refreshButton.dataset.demandaId}/buscar-matches`,{method:'POST'});if(!response.ok||!data.ok)throw Error(data.message);await showAlert('success',`Búsqueda actualizada: ${data.total_prestadores} prestador(es) compatibles.`);location.reload();}catch(error){await showAlert('error',error.message);refreshButton.disabled=false;}});
+document.querySelectorAll('.btn-accept-provider').forEach(button=>button.addEventListener('click',async()=>{const c=await Swal.fire({title:'¿Confirmar este prestador?',text:'Se iniciará la coordinación directa.',icon:'question',showCancelButton:true,confirmButtonText:'Sí, confirmar',cancelButtonText:'Volver'});if(!c.isConfirmed)return;button.disabled=true;try{const {response,data}=await apiFetch(`/matches/${button.dataset.id}/aceptar`,{method:'POST'});if(!response.ok||!data.ok)throw Error(data.message);await showAlert('success',data.message);location.reload();}catch(e){showAlert('error',e.message);button.disabled=false;}}));
+document.getElementById('btn-complete-service')?.addEventListener('click',async()=>{const c=await Swal.fire({title:'¿El servicio fue concluido?',text:'Podrás continuar con la calificación del prestador.',icon:'question',showCancelButton:true,confirmButtonText:'Sí, concluir',cancelButtonText:'Cancelar'});if(!c.isConfirmed)return;const {response,data}=await apiFetch(`/demandas/${document.getElementById('btn-complete-service').dataset.id}/completar`,{method:'POST'});if(!response.ok||!data.ok)return showAlert('error',data.message);await showAlert('success',data.message);location.reload();});
+
+async function actualizarGlobosChat(){
+ try{
+  const {response,data}=await apiFetch('/api/mensajes/no-leidos');
+  if(!response.ok||!data.ok)return;
+  document.querySelectorAll('.btn-open-chat').forEach(btn=>{
+   const count=Number(data.conteos?.[btn.dataset.id]||0);
+   let bubble=btn.querySelector('.chat-unread-dot');
+   if(count>0){if(!bubble){bubble=document.createElement('span');bubble.className='chat-unread-dot';btn.appendChild(bubble);}bubble.textContent=count;}
+   else if(bubble)bubble.remove();
+  });
+ }catch(_){}
+}
+actualizarGlobosChat();setInterval(actualizarGlobosChat,5000);
+</script>
 {% endblock %}

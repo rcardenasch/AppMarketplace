@@ -6,16 +6,18 @@ from app.models.demanda import Demanda
 from app.models.perfil_profesional import PerfilProfesional
 from app.models.certificacion import Certificacion
 from app.models.perfil_categoria import PerfilCategoria
+from app.models.perfil_servicio import PerfilServicio
 from app.models.matching import Matching
 from app.models.servicio import Servicio
 from app.models.ubicacion import Ubicacion
 from app.models.auditoria import Auditoria
 from app.models.identidad_oauth import IdentidadOAuth
+from app.models.evento_demanda import EventoDemanda
 
 __all__ = [
     "Rol", "usuario_roles", "Usuario", "Categoria", "Demanda",
-    "PerfilProfesional", "Certificacion", "PerfilCategoria", "Matching",
-    "Servicio", "Ubicacion", "Auditoria", "IdentidadOAuth",
+    "PerfilProfesional", "Certificacion", "PerfilCategoria", "PerfilServicio", "Matching",
+    "Servicio", "Ubicacion", "Auditoria", "IdentidadOAuth", "EventoDemanda"
 ]
 
 

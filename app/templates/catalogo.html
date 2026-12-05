@@ -14,7 +14,7 @@
       <ul class="list-unstyled mb-0">
         {% for servicio in servicios if servicio.categoria_id == categoria.id %}
         <li class="d-flex justify-content-between border-top py-2">
-          <span>{{ servicio.nombre }}</span>
+          <span class="d-flex align-items-center gap-2"><i class="{{ servicio.icono or 'bi bi-grid' }} text-primary"></i>{{ servicio.nombre }}</span>
           <small class="text-secondary">{{ 'S/ %.2f'|format(servicio.precio_referencial) if servicio.precio_referencial is not none else 'A cotizar' }}</small></li>
         {% endfor %}
       </ul>

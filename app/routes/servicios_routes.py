@@ -21,6 +21,7 @@ def _serialize(servicio):
         "id": int(servicio.id),
         "nombre": servicio.nombre,
         "descripcion": servicio.descripcion or "",
+        "icono": servicio.icono or "bi bi-grid",
         "categoria_id": int(servicio.categoria_id),
         "categoria": servicio.categoria.nombre,
         "precio_referencial": (

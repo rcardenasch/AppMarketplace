@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}Mi ubicación de atención | Marketplace{% endblock %}
+{% block content %}
+<div class="container py-3 py-lg-4" style="max-width: 1050px">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+    <div>
+      <span class="text-primary small fw-bold text-uppercase">Perfil profesional</span>
+      <h2 class="fw-bold mb-1">Mi ubicación de atención</h2>
+      <p class="text-secondary mb-0">Indica dónde trabajas y hasta qué distancia puedes desplazarte para atender solicitudes.</p>
+    </div>
+    <a class="btn btn-outline-secondary" href="{{ url_for('prestadores.mi_perfil') }}"><i class="bi bi-arrow-left me-1"></i>Volver a mi perfil</a>
+  </div>
+
+  <form method="POST" id="ubicacionForm" class="panel-card">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="d-flex align-items-center gap-3 mb-4">
+      <div class="quality-icon"><i class="bi bi-geo-alt-fill"></i></div>
+      <div><h5 class="fw-bold mb-0">Zona de servicio</h5><small class="text-secondary">Esta información se utiliza para calcular la proximidad en las coincidencias.</small></div>
+    </div>
+
+    <div class="row g-3">
+      <div class="col-md-4">
+        <label class="form-label fw-semibold" for="departamento">Departamento *</label>
+        <input class="form-control" id="departamento" name="departamento" maxlength="100" required value="{{ ubicacion.departamento if ubicacion else 'Ayacucho' }}">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label fw-semibold" for="provincia">Provincia *</label>
+        <input class="form-control" id="provincia" name="provincia" maxlength="100" required value="{{ ubicacion.provincia if ubicacion else (perfil.ciudad or 'Huamanga') }}">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label fw-semibold" for="distrito">Distrito *</label>
+        <input class="form-control" id="distrito" name="distrito" maxlength="100" required value="{{ ubicacion.distrito if ubicacion else (perfil.distrito or 'Ayacucho') }}">
+      </div>
+      <div class="col-md-6">
+        <label class="form-label fw-semibold" for="direccion">Dirección</label>
+        <input class="form-control" id="direccion" name="direccion" maxlength="250" value="{{ ubicacion.direccion if ubicacion else '' }}" placeholder="Jr., calle, avenida y número">
+      </div>
+      <div class="col-md-6">
+        <label class="form-label fw-semibold" for="referencia">Referencia</label>
+        <input class="form-control" id="referencia" name="referencia" maxlength="250" value="{{ ubicacion.referencia if ubicacion else '' }}" placeholder="Cerca de un parque, mercado, etc.">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label fw-semibold" for="radio_atencion_km">Radio de atención (km) *</label>
+        <div class="input-group">
+          <input class="form-control" type="number" id="radio_atencion_km" name="radio_atencion_km" min="0.5" max="500" step="0.5" required value="{{ ubicacion.radio_atencion_km if ubicacion else 10 }}">
+          <span class="input-group-text">km</span>
+        </div>
+        <div class="form-text">Distancia máxima desde tu ubicación base.</div>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label fw-semibold" for="latitud">Latitud</label>
+        <input class="form-control" type="number" step="any" id="latitud" name="latitud" value="{{ ubicacion.latitud if ubicacion and ubicacion.latitud is not none else '' }}" placeholder="-13.1631">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label fw-semibold" for="longitud">Longitud</label>
+        <input class="form-control" type="number" step="any" id="longitud" name="longitud" value="{{ ubicacion.longitud if ubicacion and ubicacion.longitud is not none else '' }}" placeholder="-74.2236">
+      </div>
+      <div class="col-12">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <div><label class="form-label fw-semibold mb-0">Ubicación exacta en el mapa</label><div class="form-text">Haz clic en el mapa o arrastra el marcador para ubicar tu punto de atención.</div></div>
+          <button class="btn btn-sm btn-outline-primary" type="button" id="btn-ubicacion-actual"><i class="bi bi-crosshair me-1"></i>Usar mi ubicación actual</button>
+        </div>
+        <div id="mapa-mi-ubicacion" class="rounded-3 border" style="height:390px; z-index:1"></div>
+        <div id="estado-mapa" class="small text-secondary mt-2" aria-live="polite">La ubicación exacta es opcional, pero mejora la precisión del matching.</div>
+      </div>
+    </div>
+    <div class="d-flex flex-wrap justify-content-end gap-2 mt-4">
+      <a href="{{ url_for('prestadores.mi_perfil') }}" class="btn btn-light border">Cancelar</a>
+      <button class="btn btn-primary px-4" type="submit"><i class="bi bi-check2-circle me-1"></i>Guardar ubicación</button>
+    </div>
+  </form>
+</div>
+{% endblock %}
+{% block scripts %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const lat = document.getElementById('latitud');
+  const lng = document.getElementById('longitud');
+  const status = document.getElementById('estado-mapa');
+  const button = document.getElementById('btn-ubicacion-actual');
+  const form = document.getElementById('ubicacionForm');
+  const initialLat = Number.parseFloat(lat.value);
+  const initialLng = Number.parseFloat(lng.value);
+  const hasPoint = Number.isFinite(initialLat) && Number.isFinite(initialLng);
+  const fallback = [-13.1631, -74.2236];
+  const center = hasPoint ? [initialLat, initialLng] : fallback;
+
+  const map = L.map('mapa-mi-ubicacion').setView(center, hasPoint ? 16 : 13);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '&copy; OpenStreetMap'
+  }).addTo(map);
+
+  let marker = null;
+  function setPoint(point) {
+    lat.value = point.lat.toFixed(7);
+    lng.value = point.lng.toFixed(7);
+    if (!marker) {
+      marker = L.marker(point, {draggable: true}).addTo(map);
+      marker.on('dragend', () => setPoint(marker.getLatLng()));
+    } else {
+      marker.setLatLng(point);
+    }
+    status.textContent = 'Ubicación seleccionada. Recuerda guardar los cambios.';
+  }
+  if (hasPoint) setPoint({lat: initialLat, lng: initialLng});
+  map.on('click', event => setPoint(event.latlng));
+
+  [lat, lng].forEach(input => input.addEventListener('change', () => {
+    const a = Number.parseFloat(lat.value), b = Number.parseFloat(lng.value);
+    if (Number.isFinite(a) && Number.isFinite(b) && a >= -90 && a <= 90 && b >= -180 && b <= 180) {
+      setPoint({lat: a, lng: b}); map.setView([a, b], 16);
+    }
+  }));
+
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    status.textContent = 'Obteniendo ubicación y completando la zona...';
+    try {
+      const result = await MarketplaceLocation.locate({
+        latitud: 'latitud', longitud: 'longitud',
+        fields: {departamento:'departamento', provincia:'provincia', distrito:'distrito'}
+      });
+      setPoint(result.point);
+      map.setView([result.point.lat, result.point.lng], 17);
+      status.textContent = result.address
+        ? 'Ubicación detectada. Departamento, provincia y distrito actualizados; revisa y guarda.'
+        : 'Coordenadas actualizadas. Completa departamento, provincia y distrito manualmente si faltan.';
+    } catch (error) {
+      status.textContent = 'No se pudo obtener la ubicación. Verifica los permisos del navegador.';
+      await showAlert('warning', status.textContent);
+    } finally { button.disabled = false; }
+  });
+
+  form.addEventListener('submit', event => {
+    const a = lat.value.trim(), b = lng.value.trim();
+    if ((a && !b) || (!a && b)) {
+      event.preventDefault();
+      showAlert('warning', 'Debes completar latitud y longitud juntas.');
+    }
+  });
+  setTimeout(() => map.invalidateSize(), 150);
+});
+</script>
+{% endblock %}

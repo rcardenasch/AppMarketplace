@@ -12,7 +12,7 @@
     <i class="bi bi-plus-lg me-1"></i>Nueva categoría
   </button>
 </div>
-
+ 
 <div class="row g-3" id="adminCatalogCards">
   {% for c in categorias %}
   <div class="col-md-3 col-sm-6">
@@ -39,13 +39,13 @@
                 data-name="{{ c.nombre }}" 
                 data-icon="{{ c.icono or '' }}"
                 data-description="{{ c.descripcion or '' }}"
+                data-active="{{ 'true' if c.activo else 'false' }}"
                 title="Editar">
           <i class="bi bi-pencil"></i>
         </button>
         <button class="btn btn-sm px-2 {{ 'btn-outline-danger' if c.activo else 'btn-outline-success' }}" 
                 data-toggle-category 
-                data-id="{{ c.id }}" 
-                data-active="{{ 'true' if c.activo else 'false' }}"
+                data-id="{{ c.id }}"                 
                 title="{{ 'Desactivar' if c.activo else 'Activar' }}">
           <i class="bi {{ 'bi-eye-slash' if c.activo else 'bi-eye' }}"></i>
         </button>
@@ -214,7 +214,7 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('catName').value = btn.dataset.name;
             document.getElementById('catIcon').value = btn.dataset.icon || 'bi bi-grid';
             document.getElementById('catDesc').value = btn.dataset.description || '';
-            document.getElementById('catActive').checked = btn.dataset.active === 'true';
+            document.getElementById('catActive').checked = btn.dataset.active == 'true';
             updateIconPreview(btn.dataset.icon || 'bi bi-grid');
             
             const modal = getModal();

@@ -163,26 +163,16 @@ class CatalogoService:
         servicio.categoria_id = categoria.id
         servicio.nombre = nombre
         servicio.descripcion = (datos.get("descripcion") or "").strip() or None
+        icono = (datos.get("icono") or "").strip()
+        if icono and (len(icono) > 100 or not re.fullmatch(r"bi(?:\s+bi-[a-z0-9-]+)?", icono)):
+            raise ValueError("El icono debe ser una clase válida de Bootstrap Icons, por ejemplo: bi bi-tools.")
+        servicio.icono = icono or "bi bi-grid"
         servicio.precio_referencial = precio
         servicio.activo = bool(datos.get("activo", True))
         servicio.requiere_certificacion = bool(datos.get("requiere_certificacion", False))
         db.session.add(servicio)
         db.session.flush()
 
-        AuditoriaService.registrar(
-            actor_id=actor_id,
-            accion="SERVICIO_GUARDADO",
-            entidad="Servicio",
-            entidad_id=servicio.id,
-            detalles={
-                "anterior": anterior,
-                "nombre": nombre,
-                "categoria_id": categoria.id,
-                "activo": servicio.activo,
-            },
-            ip=ip,
-            user_agent=user_agent,
-        )
         db.session.commit()
         return servicio
 
@@ -193,17 +183,8 @@ class CatalogoService:
         servicio = db.session.get(Servicio, servicio_id)
         if not servicio:
             raise ValueError("Servicio no encontrado.")
-        anterior = servicio.activo
+        
         servicio.activo = bool(activo)
-        AuditoriaService.registrar(
-            actor_id=actor_id,
-            accion="SERVICIO_ESTADO_CAMBIADO",
-            entidad="Servicio",
-            entidad_id=servicio.id,
-            detalles={"activo_anterior": anterior, "activo_nuevo": servicio.activo},
-            ip=ip,
-            user_agent=user_agent,
-        )
         db.session.commit()
         return servicio
 

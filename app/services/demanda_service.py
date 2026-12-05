@@ -61,7 +61,10 @@ class DemandaService:
             embedding = EmbeddingService.generar_embedding("{}. {}".format(titulo, descripcion))
             demanda = Demanda(
                 cliente_id=cliente.id, categoria_id=categoria_id, servicio_id=servicio_id,
-                titulo=titulo, descripcion=descripcion, ciudad=str(datos["ciudad"]).strip(),
+                titulo=titulo, descripcion=descripcion,
+                departamento=(str(datos.get("departamento") or "Ayacucho").strip() or "Ayacucho"),
+                provincia=(str(datos.get("provincia") or datos["ciudad"]).strip()),
+                ciudad=str(datos["ciudad"]).strip(),
                 distrito=str(datos["distrito"]).strip(), direccion=(datos.get("direccion") or "").strip() or None,
                 referencia=(datos.get("referencia") or "").strip() or None,
                 latitud=latitud, longitud=longitud, embedding=embedding, estado="EN_MATCHING",
@@ -75,6 +78,33 @@ class DemandaService:
             db.session.commit()
             return {"success": True, "demanda_id": demanda.id, "estado": demanda.estado,
                     "total_prestadores": len(prestadores), "prestadores": prestadores}
+        except Exception:
+            db.session.rollback()
+            raise
+
+    @classmethod
+    def volver_a_buscar_matches(cls, demanda_id, cliente_id=None, limite=10):
+        """Reejecuta matching a petición del cliente sin duplicar coincidencias."""
+        try:
+            
+            demanda = db.session.get(Demanda, demanda_id)
+            if not demanda:
+                raise ValueError("No se encontró la solicitud.")
+            if cliente_id is not None and demanda.cliente_id != cliente_id:
+                raise PermissionError("No tienes permiso para actualizar esta solicitud.")
+            if demanda.estado in {"CANCELADA", "COMPLETADA", "ASIGNADA", "EN_PROCESO"}:
+                raise ValueError("No se pueden buscar prestadores para una solicitud cerrada o ya asignada.")
+ 
+            if demanda.embedding is None or len(demanda.embedding) == 0:
+                demanda.embedding = EmbeddingService.generar_embedding(
+                    "{}. {}".format(demanda.titulo, demanda.descripcion)
+                )
+
+            candidatos = MatchingService.generar_matches(demanda, limite=limite)
+            demanda.estado = "PUBLICADA"
+            db.session.commit()
+            return {"demanda_id": demanda.id, "total_prestadores": len(candidatos),
+                    "prestadores": candidatos}
         except Exception:
             db.session.rollback()
             raise

@@ -1,0 +1,228 @@
+{% extends "base.html" %}
+{% block title %}Servicios cerca de mí | Marketplace{% endblock %}
+{% block content %}
+<div class="container-fluid py-3 py-lg-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+    <div>
+      <span class="eyebrow">EXPLORA TU ZONA</span>
+      <h2 class="fw-bold mb-1">Servicios cerca de mí</h2>
+      <p class="text-secondary mb-0">Encuentra prestadores activos que atienden cerca de tu ubicación.</p>
+    </div>
+    <button class="btn btn-primary" id="btn-localizar-mapa"><i class="bi bi-crosshair me-2"></i>Usar mi ubicación actual</button>
+  </div>
+
+  <div class="card border-0 shadow-sm mb-3">
+    <div class="card-body">
+      <div class="row g-2 align-items-end">
+        <div class="col-md-5">
+          <label class="form-label small fw-semibold" for="filtro-categoria">¿Qué servicio buscas?</label>
+          <select class="form-select" id="filtro-categoria">
+            <option value="">Todas las categorías</option>
+            {% for categoria in categorias %}
+            <option value="{{ categoria.id }}">{{ categoria.nombre }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-semibold" for="filtro-radio">Distancia de búsqueda</label>
+          <select class="form-select" id="filtro-radio">
+            <option value="5">5 km</option><option value="10">10 km</option>
+            <option value="15" selected>15 km</option><option value="25">25 km</option>
+            <option value="50">50 km</option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <div class="small text-secondary" id="estado-mapa-cerca" aria-live="polite">Activa tu ubicación para buscar prestadores en el mapa.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-xl-8">
+      <div class="d-flex flex-wrap gap-3 small mb-2">
+
+          <span class="d-flex align-items-center gap-2">
+              <span class="marker-usuario"
+                    style="width:22px;height:22px;flex-shrink:0">
+                  <i class="bi bi-geo-alt-fill"
+                    style="font-size:11px"></i>
+              </span>
+              Mi ubicación
+          </span>
+
+          <span class="d-flex align-items-center gap-2">
+              <span class="marker-prestador"
+                    style="width:22px;height:22px;font-size:12px;flex-shrink:0">
+                  <i class="bi bi-person-fill"></i>
+              </span>
+              Prestadores disponibles
+          </span>
+
+      </div>
+      <div id="mapa-servicios-cerca" class="rounded-4 border shadow-sm" style="height:min(68vh,680px);min-height:420px;z-index:1"></div>
+
+    </div>
+    <div class="col-xl-4">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h5 class="fw-bold mb-0">Prestadores disponibles</h5>
+        <span class="badge text-bg-primary" id="total-prestadores">0</span>
+      </div>
+      <div id="lista-prestadores-cerca" class="d-grid gap-2">
+        <div class="card border-0 bg-body-secondary"><div class="card-body text-center text-secondary py-4">
+          <i class="bi bi-map fs-2 d-block mb-2"></i>Comparte tu ubicación para ver resultados.
+        </div></div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const map = L.map('mapa-servicios-cerca').setView([-13.1631,-74.2236],13);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map);
+  const status = document.getElementById('estado-mapa-cerca');
+  const list = document.getElementById('lista-prestadores-cerca');
+  const total = document.getElementById('total-prestadores');
+  const locateButton = document.getElementById('btn-localizar-mapa');
+  let userMarker = null, markers = L.layerGroup().addTo(map), userPoint = null;
+
+  // =========================================
+  // ICONO PERSONALIZADO PARA PRESTADORES
+  // =========================================
+  const providerIcon = L.divIcon({
+      className: 'custom-marker',
+      html: `
+          <div class="marker-prestador">
+              <i class="bi bi-person-fill"></i>
+          </div>
+      `,
+      iconSize: [38, 38],
+      iconAnchor: [19, 19],
+      popupAnchor: [0, -20]
+  });
+
+  // =========================================
+  // ICONO PERSONALIZADO PARA MI UBICACIÓN
+  // =========================================
+  const userIcon = L.divIcon({
+      className: 'custom-marker',
+      html: `
+          <div class="marker-usuario">
+              <i class="bi bi-geo-alt-fill"></i>
+          </div>
+      `,
+      iconSize: [42, 42],
+      iconAnchor: [21, 42],
+      popupAnchor: [0, -40]
+  });
+
+  function safePopup(provider) {
+    const box = document.createElement('div');
+    const name = document.createElement('strong'); name.textContent = provider.nombre;
+    const zone = document.createElement('div'); zone.textContent = `${provider.distrito}, ${provider.provincia}`;
+    const distance = document.createElement('small'); distance.textContent = `${provider.distancia_km} km de distancia`;
+    const specialties = document.createElement('div'); specialties.className='small mt-1';
+    specialties.textContent = 'Especialidades: ' + provider.categorias.map(x=>x.nombre).join(', ');
+    box.append(name,zone,distance,specialties);
+    return box;
+  }
+
+  function renderList(items) {
+    list.replaceChildren();
+    total.textContent = String(items.length);
+    if (!items.length) {
+      const empty = document.createElement('div'); empty.className='card border-0 bg-body-secondary';
+      const body = document.createElement('div'); body.className='card-body text-center text-secondary py-4';
+      body.textContent='No encontramos prestadores activos con ubicación registrada dentro de tu zona de búsqueda. Prueba ampliar la distancia o cambiar la categoría.';
+      empty.append(body); list.append(empty); return;
+    }
+    items.forEach(provider => {
+      const card=document.createElement('article'); card.className='card border-0 shadow-sm';
+      const body=document.createElement('div'); body.className='card-body';
+      const head=document.createElement('div'); head.className='d-flex justify-content-between gap-2';
+      const name=document.createElement('strong'); name.textContent=provider.nombre;
+      const km=document.createElement('span'); km.className='badge text-bg-light'; km.textContent=`${provider.distancia_km} km`;
+      head.append(name,km);
+      const zone=document.createElement('div'); zone.className='small text-secondary mt-1'; zone.textContent=`${provider.distrito}, ${provider.provincia}`;
+      const desc=document.createElement('p'); desc.className='small my-2'; desc.textContent=provider.descripcion;
+      const services=document.createElement('div'); services.className='d-flex flex-wrap gap-1';
+      provider.categorias.slice(0,5).map(x=>x.nombre).forEach(label=>{
+        const badge=document.createElement('span'); badge.className='badge text-bg-primary-subtle text-primary'; badge.textContent=label; services.append(badge);
+      });
+      const rating=document.createElement('div'); rating.className='small text-secondary mt-2'; rating.textContent=`★ ${provider.puntuacion.toFixed(1)} · Atiende hasta ${provider.radio_atencion_km} km`;
+      body.append(head,zone,desc,services,rating); card.append(body);
+      card.addEventListener('click',()=>map.setView([provider.latitud,provider.longitud],16));
+      list.append(card);
+    });
+  }
+
+  async function search() {
+    if (!userPoint) { status.textContent='Primero comparte tu ubicación actual.'; return; }
+    status.textContent='Buscando prestadores cercanos...';
+    const params=new URLSearchParams({lat:userPoint.lat,lon:userPoint.lng,radio:document.getElementById('filtro-radio').value});
+    const category=document.getElementById('filtro-categoria').value;
+    if(category) params.set('categoria_id',category);
+    try {
+      const response=await fetch(`{{ url_for('demandas.api_prestadores_cerca') }}?${params}`,{headers:{'Accept':'application/json'}});
+      const data=await response.json();
+      if(!response.ok || !data.ok) throw new Error(data.message || 'No se pudo consultar el mapa.');
+      markers.clearLayers();
+      data.prestadores.forEach(provider => {
+
+          L.marker(
+              [provider.latitud, provider.longitud],
+              { icon: providerIcon }
+          )
+          .bindPopup(safePopup(provider))
+          .addTo(markers);
+
+      });
+      renderList(data.prestadores);
+      status.textContent=`${data.total} prestador(es) dentro de tu zona.`;
+    } catch(error) { status.textContent=error.message; }
+  }
+
+  locateButton.addEventListener('click',async()=>{
+    locateButton.disabled=true;
+    try {
+      const result=await MarketplaceLocation.locate();
+      userPoint=result.point;
+      if (userMarker) {
+
+          userMarker.setLatLng([userPoint.lat, userPoint.lng]);
+
+      } else {
+
+          userMarker = L.marker(
+              [userPoint.lat, userPoint.lng],
+              { icon: userIcon, zIndexOffset: 1000 }
+          )
+          .addTo(map)
+          .bindPopup(`
+              <div class="text-center">
+                  <strong class="text-danger">
+                      <i class="bi bi-geo-alt-fill"></i>
+                      Tu ubicación actual
+                  </strong>
+                  <div class="small text-secondary">
+                      Punto de referencia para buscar prestadores.
+                  </div>
+              </div>
+          `);
+
+      }
+      map.setView([userPoint.lat,userPoint.lng],14);
+      await search();
+    } catch(error) { await showAlert('warning','No se pudo obtener tu ubicación. Revisa los permisos de ubicación del navegador.'); }
+    finally { locateButton.disabled=false; }
+  });
+  document.getElementById('filtro-categoria').addEventListener('change',search);
+  document.getElementById('filtro-radio').addEventListener('change',search);
+  setTimeout(()=>map.invalidateSize(),150);
+});
+</script>
+{% endblock %}

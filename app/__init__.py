@@ -37,6 +37,7 @@ def create_app(config_class=Config):
     from app.routes.servicios_routes import servicios_bp
     from app.routes.demandas_routes import demandas_bp
     from app.routes.ubicacion_routes import ubicacion_bp
+    from app.routes.flujo_routes import flujo_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(admin_bp)
@@ -46,6 +47,7 @@ def create_app(config_class=Config):
     app.register_blueprint(servicios_bp)
     app.register_blueprint(demandas_bp)
     app.register_blueprint(ubicacion_bp)
+    app.register_blueprint(flujo_bp)
 
     @app.get("/")
     def index():
@@ -55,7 +57,7 @@ def create_app(config_class=Config):
             rol_activo = session.get("rol_activo", current_user.rol)
             if rol_activo == "PRESTADOR" and current_user.has_role("PRESTADOR"):
                 return redirect(url_for("prestadores.mi_perfil"))
-            return redirect(url_for("catalogo.catalogo_publico"))
+            return redirect(url_for("demandas.nueva_demanda"))
         return redirect(url_for("auth.login"))
 
     @app.errorhandler(CSRFError)
@@ -105,6 +107,32 @@ def create_app(config_class=Config):
                 db.session.commit()
         db.session.commit()
         click.echo("Embeddings generados: {}".format(total))
+
+    @app.cli.command("regenerar-embeddings-marketplace")
+    def regenerar_embeddings_marketplace():
+        """Regenera todos los embeddings con el modelo configurado actualmente."""
+        from app.models import Demanda, PerfilProfesional
+        from app.services.embedding_service import EmbeddingService
+        total_perfiles = total_demandas = 0
+        for perfil in PerfilProfesional.query.all():
+            descripcion = (perfil.descripcion or "").strip()
+            if len(descripcion) >= 10:
+                perfil.embedding = EmbeddingService.generar_embedding(descripcion)
+                total_perfiles += 1
+                if total_perfiles % 20 == 0:
+                    db.session.commit()
+        db.session.commit()
+        for demanda in Demanda.query.all():
+            texto = "{}. {}".format(demanda.titulo or "", demanda.descripcion or "").strip()
+            if len(texto) >= 10:
+                demanda.embedding = EmbeddingService.generar_embedding(texto)
+                total_demandas += 1
+                if total_demandas % 20 == 0:
+                    db.session.commit()
+        db.session.commit()
+        click.echo("Embeddings regenerados: {} perfiles y {} demandas.".format(
+            total_perfiles, total_demandas
+        ))
 
     @app.cli.command("crear-admin")
     @click.option("--email", prompt="Correo del administrador")

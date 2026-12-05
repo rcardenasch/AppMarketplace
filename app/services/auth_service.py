@@ -1,5 +1,5 @@
 from app.extensions.database import db
-from app.models import Categoria, IdentidadOAuth, PerfilProfesional, Usuario
+from app.models import Categoria, IdentidadOAuth, PerfilProfesional, Ubicacion, Usuario
 
 
 class AuthService:
@@ -73,7 +73,49 @@ class AuthService:
             db.session.flush()
         if categorias:
             perfil.categorias = categorias
+        cls._guardar_ubicacion_inicial(perfil, datos)
         return perfil
+
+    @staticmethod
+    def _guardar_ubicacion_inicial(perfil, datos):
+        """Guarda ubicación y radio inicial cuando se proporcionan en el registro."""
+        departamento = (datos.get("departamento") or "Ayacucho").strip()
+        provincia = (datos.get("provincia") or datos.get("ciudad") or "").strip()
+        distrito = (datos.get("distrito") or "").strip()
+        if not provincia or not distrito:
+            return None
+
+        def decimal_opcional(valor, nombre, minimo, maximo):
+            from decimal import Decimal, InvalidOperation
+            if valor in (None, ""):
+                return None
+            try:
+                numero = Decimal(str(valor))
+            except (InvalidOperation, TypeError, ValueError):
+                raise ValueError("{} no es válido.".format(nombre))
+            if not numero.is_finite() or numero < Decimal(str(minimo)) or numero > Decimal(str(maximo)):
+                raise ValueError("{} está fuera del rango permitido.".format(nombre))
+            return numero
+
+        latitud = decimal_opcional(datos.get("latitud"), "La latitud", -90, 90)
+        longitud = decimal_opcional(datos.get("longitud"), "La longitud", -180, 180)
+        if (latitud is None) != (longitud is None):
+            raise ValueError("Debes proporcionar latitud y longitud juntas.")
+        radio = decimal_opcional(datos.get("radio_atencion_km") or 10, "El radio de atención", 0.5, 500)
+        ubicacion = Ubicacion.query.filter_by(perfil_id=perfil.id).first()
+        if ubicacion is None:
+            ubicacion = Ubicacion(perfil_id=perfil.id)
+            db.session.add(ubicacion)
+        ubicacion.departamento = departamento or "Ayacucho"
+        ubicacion.provincia = provincia
+        ubicacion.distrito = distrito
+        ubicacion.direccion = (datos.get("direccion") or "").strip() or None
+        ubicacion.referencia = (datos.get("referencia") or "").strip() or None
+        ubicacion.latitud = latitud
+        ubicacion.longitud = longitud
+        ubicacion.radio_atencion_km = radio
+        ubicacion.activo = True
+        return ubicacion
 
     @classmethod
     def registrar(cls, datos):

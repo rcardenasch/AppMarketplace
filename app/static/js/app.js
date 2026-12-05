@@ -8,7 +8,9 @@
     root.dataset.theme = dark ? 'dark' : 'light';
     try { localStorage.setItem('marketplace-theme', dark ? 'dark' : 'light'); } catch (_) {}
     buttons().forEach(button => {
-      button.innerHTML = dark ? '<i class="bi bi-sun"></i>' : '<i class="bi bi-moon-stars"></i>';
+      const icon = button.querySelector('i');
+      if (icon) icon.className = dark ? 'bi bi-sun' : 'bi bi-moon-stars';
+      else button.innerHTML = dark ? '<i class="bi bi-sun"></i>' : '<i class="bi bi-moon-stars"></i>';
       button.setAttribute('aria-label', dark ? 'Activar modo claro' : 'Activar modo noche');
       button.setAttribute('title', dark ? 'Modo claro' : 'Modo noche');
     });
@@ -73,5 +75,43 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       });
     }
+  });
+});
+
+
+// Sidebar: colapsable en escritorio y drawer en móviles.
+document.addEventListener('DOMContentLoaded', () => {
+  const body = document.body;
+  const sidebar = document.getElementById('appSidebar');
+  const scrim = document.querySelector('.sidebar-mobile-scrim');
+  if (sidebar) {
+    try { if (localStorage.getItem('marketplace-sidebar-collapsed') === '1') body.classList.add('sidebar-collapsed'); } catch (_) {}
+    document.querySelectorAll('[data-sidebar-toggle]').forEach(btn => btn.addEventListener('click', () => {
+      body.classList.toggle('sidebar-collapsed');
+      try { localStorage.setItem('marketplace-sidebar-collapsed', body.classList.contains('sidebar-collapsed') ? '1' : '0'); } catch (_) {}
+    }));
+    document.querySelectorAll('[data-sidebar-open]').forEach(btn => btn.addEventListener('click', () => body.classList.add('sidebar-mobile-open')));
+    document.querySelectorAll('[data-sidebar-close]').forEach(btn => btn.addEventListener('click', () => body.classList.remove('sidebar-mobile-open')));
+  }
+});
+
+// Desbloquea guardar/continuar automáticamente al completar los campos mínimos.
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('form').forEach(form => {
+    const buttons = [...form.querySelectorAll('button[type="submit"],button:not([type]),input[type="submit"]')];
+    const required = [...form.querySelectorAll('input[required],select[required],textarea[required]')];
+    if (!buttons.length || !required.length) return;
+    const update = () => {
+      const valid = required.every(field => {
+        if (field.type === 'checkbox' || field.type === 'radio') {
+          const group = [...form.querySelectorAll(`[name="${CSS.escape(field.name)}"]`)];
+          return group.some(x => x.checked);
+        }
+        return field.checkValidity() && String(field.value || '').trim().length > 0;
+      });
+      buttons.forEach(button => { button.disabled = !valid; button.classList.toggle('is-locked', !valid); });
+    };
+    required.forEach(field => ['input','change','blur'].forEach(event => field.addEventListener(event, update)));
+    update();
   });
 });

@@ -9,7 +9,9 @@ class EmbeddingService:
     en vectores semánticos de 384 dimensiones.
     """
 
-    MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
+    # Modelo multilingüe (incluye español) y mantiene 384 dimensiones.
+    # Al cambiar de modelo es obligatorio recalcular embeddings persistidos.
+    MODEL_NAME = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 
     @staticmethod
     @lru_cache(maxsize=1)

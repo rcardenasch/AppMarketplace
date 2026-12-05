@@ -14,6 +14,8 @@ class Demanda(db.Model):
     titulo = db.Column(db.String(200), nullable=False)
     descripcion = db.Column(db.Text, nullable=False)
     embedding = db.Column(Vector(384))
+    departamento = db.Column(db.String(100))
+    provincia = db.Column(db.String(100))
     ciudad = db.Column(db.String(100), nullable=False)
     distrito = db.Column(db.String(100), nullable=False)
     direccion = db.Column(db.String(250))

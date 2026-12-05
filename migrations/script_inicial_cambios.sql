@@ -352,6 +352,7 @@ CREATE TABLE roles (
 select * from perfil_profesional;
 select * from perfil_categorias;
 select * from usuarios;
+select * from roles;
 
 select * from categorias;
 select * from servicios;
@@ -808,16 +809,144 @@ CREATE INDEX IF NOT EXISTS ix_demandas_servicio
 CREATE INDEX IF NOT EXISTS ix_matches_demanda_score
     ON matches(demanda_id, score DESC);
 
+--
+--
+-- Marketplace: ubicación administrativa, búsqueda manual y soporte del mapa.
+-- Ejecutar una sola vez sobre la base PostgreSQL existente.
 
+ALTER TABLE demandas
+    ADD COLUMN IF NOT EXISTS departamento VARCHAR(100),
+    ADD COLUMN IF NOT EXISTS provincia VARCHAR(100);
+
+-- Normalizar registros antiguos para que la comparación textual tenga datos base.
+UPDATE demandas
+SET departamento = COALESCE(NULLIF(BTRIM(departamento), ''), 'Ayacucho'),
+    provincia = COALESCE(NULLIF(BTRIM(provincia), ''), NULLIF(BTRIM(ciudad), ''), 'Huamanga')
+WHERE departamento IS NULL OR BTRIM(departamento) = ''
+   OR provincia IS NULL OR BTRIM(provincia) = '';
+
+CREATE INDEX IF NOT EXISTS ix_ubicaciones_activa_geo
+    ON ubicaciones (activo, latitud, longitud);
+
+CREATE INDEX IF NOT EXISTS ix_demandas_cliente_created
+    ON demandas (cliente_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS ix_matches_demanda_score
+    ON matches (demanda_id, score DESC);
+
+-- Crear una ubicación administrativa básica para perfiles antiguos que no tengan
+-- registro en ubicaciones. No se inventan coordenadas; se completan en Mi ubicación.
+INSERT INTO ubicaciones (
+    perfil_id, departamento, provincia, distrito,
+    radio_atencion_km, activo, created_at, updated_at
+)
+SELECT
+    p.id,
+    'Ayacucho',
+    COALESCE(NULLIF(BTRIM(p.ciudad), ''), 'Huamanga'),
+    COALESCE(NULLIF(BTRIM(p.distrito), ''), 'No especificado'),
+    10,
+    TRUE,
+    NOW(),
+    NOW()
+FROM perfil_profesional p
+WHERE NOT EXISTS (
+    SELECT 1 FROM ubicaciones u WHERE u.perfil_id = p.id
+);
+
+----------
+
+-- Marketplace: iconos de catálogo, flujo de propuestas y monitoreo operativo
+-- Ejecutar una sola vez sobre PostgreSQL. Respalda la BD antes de aplicar.
+
+ALTER TABLE servicios
+    ADD COLUMN IF NOT EXISTS icono VARCHAR(100);
+
+UPDATE servicios
+SET icono = 'bi bi-grid'
+WHERE icono IS NULL OR BTRIM(icono) = '';
+
+CREATE TABLE IF NOT EXISTS eventos_demanda (
+    id BIGSERIAL PRIMARY KEY,
+    demanda_id BIGINT NOT NULL REFERENCES demandas(id) ON DELETE CASCADE,
+    matching_id BIGINT NULL REFERENCES matches(id) ON DELETE SET NULL,
+    remitente_id BIGINT NOT NULL REFERENCES usuarios(id),
+    destinatario_id BIGINT NOT NULL REFERENCES usuarios(id),
+    tipo VARCHAR(30) NOT NULL DEFAULT 'MENSAJE',
+    mensaje TEXT NOT NULL,
+    leido BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS ix_eventos_demanda_demanda_id
+    ON eventos_demanda(demanda_id);
+CREATE INDEX IF NOT EXISTS ix_eventos_demanda_matching_id
+    ON eventos_demanda(matching_id);
+CREATE INDEX IF NOT EXISTS ix_eventos_demanda_destinatario_leido
+    ON eventos_demanda(destinatario_id, leido);
+CREATE INDEX IF NOT EXISTS ix_eventos_demanda_created_at
+    ON eventos_demanda(created_at DESC);
+
+-- Estados usados en matches: PENDIENTE, NOTIFICADO, PROPUESTO, ACEPTADO.
+-- Estados usados en demandas: PUBLICADA, EN_MATCHING, EN_PROCESO,
+-- COMPLETADA, CANCELADA. No se fuerza CHECK para conservar compatibilidad
+-- con estados históricos del sistema.
+
+------
+
+-- AppMarketplace: conversación con adjuntos y lectura de mensajes
+ALTER TABLE eventos_demanda
+    ALTER COLUMN mensaje SET DEFAULT '';
+
+ALTER TABLE eventos_demanda
+    ADD COLUMN IF NOT EXISTS archivo_path VARCHAR(500),
+    ADD COLUMN IF NOT EXISTS archivo_nombre VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS archivo_mime VARCHAR(120),
+    ADD COLUMN IF NOT EXISTS archivo_size INTEGER;
+
+-- Especialidades específicas del prestador
+CREATE TABLE IF NOT EXISTS perfil_servicios (
+    id BIGSERIAL PRIMARY KEY,
+    perfil_id BIGINT NOT NULL REFERENCES perfil_profesional(id) ON DELETE CASCADE,
+    servicio_id BIGINT NOT NULL REFERENCES servicios(id),
+    CONSTRAINT uq_perfil_servicio UNIQUE (perfil_id, servicio_id)
+);
+
+CREATE INDEX IF NOT EXISTS ix_perfil_servicios_perfil ON perfil_servicios(perfil_id);
+CREATE INDEX IF NOT EXISTS ix_perfil_servicios_servicio ON perfil_servicios(servicio_id);
+
+--
 
 select * from usuarios;
 select * from perfil_profesional;
 select * from perfil_categorias;
+select * from perfil_servicios;
 select * from servicios;
 select * from demandas;
+select * from eventos_demanda;
+select * from ubicaciones;
 select * from categorias;
 select * from certificaciones;
 select * from auditoria;
+
+
+/* SIMILITUD REAL:
+Similitud coseno	Interpretación
+	0.80 – 1.00			Muy alta
+	0.65 – 0.79			Alta
+	0.45 – 0.64			Moderada
+	0.25 – 0.44			Baja
+	Menor de 0.25		Muy baja
+*/
+SELECT
+    1 - (d.embedding <=> p.embedding) AS similitud_coseno,
+    d.id AS demanda_id,
+    p.id AS perfil_id
+FROM demandas d
+CROSS JOIN perfil_profesional p
+WHERE d.id = 4 --ID_DEMANDA;
+  AND p.id = 6; --ID_PERFIL;
+
 
 
 
