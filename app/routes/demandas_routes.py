@@ -128,6 +128,11 @@ def cancelar_demanda(demanda_id):
                 match.estado = "CANCELADO_CLIENTE"
             elif match.estado not in ("CANCELADO", "CANCELADO_CLIENTE", "CANCELADO_PRESTADOR"):
                 match.estado = "CANCELADO"
+        from app.models import Contrato
+        contrato = Contrato.query.filter_by(demanda_id=demanda.id).first()
+        if contrato and not contrato.calificacion:
+            contrato.estado = "CANCELADO"
+            contrato.fecha_fin = datetime.utcnow()
         demanda.estado = "CANCELADA"
         db.session.commit()
         return jsonify(ok=True, message="Demanda cancelada correctamente. Se notificó al prestador confirmado." if aceptado else "Demanda cancelada correctamente.")
@@ -293,6 +298,7 @@ def ver_matches(demanda_id):
         .join(PerfilProfesional, PerfilProfesional.id == Matching.perfil_id)
         .join(Usuario, Usuario.id == PerfilProfesional.usuario_id)
         .filter(Matching.demanda_id == demanda.id)
+        .filter(Matching.estado == "ACEPTADO" if demanda.estado in ("EN_PROCESO", "COMPLETADA") else True)
         .order_by(Matching.score.desc())
         .all()
     )
@@ -317,7 +323,11 @@ def ver_matches(demanda_id):
                 matching_id=match.id, destinatario_id=current_user.id, leido=False
             ).filter(EventoDemanda.tipo.in_(["MENSAJE", "CONSULTA"])).count(),
         })
-    return render_template("demandas/resultado.html", demanda=demanda, matches=candidatos)
+    from app.models import Contrato, Calificacion
+    contrato = Contrato.query.filter_by(demanda_id=demanda.id).first()
+    calificacion = Calificacion.query.filter_by(contrato_id=contrato.id).first() if contrato else None
+    return render_template("demandas/resultado.html", demanda=demanda, matches=candidatos,
+                           calificacion=calificacion)
 
 
 @demandas_bp.get("/mis-oportunidades")
@@ -332,8 +342,8 @@ def mis_oportunidades():
     query = (db.session.query(Matching, Demanda)
         .join(Demanda, Demanda.id == Matching.demanda_id)
         .filter(Matching.perfil_id == perfil.id,
-            Demanda.estado.in_(["PUBLICADA", "EN_MATCHING", "EN_PROCESO"]),
-            Matching.estado.in_(["PENDIENTE", "NOTIFICADO", "PROPUESTO", "ACEPTADO"])))
+            Demanda.estado.in_(["PUBLICADA", "EN_MATCHING", "EN_PROCESO", "COMPLETADA", "CANCELADA"]),
+            Matching.estado.in_(["PENDIENTE", "NOTIFICADO", "PROPUESTO", "ACEPTADO", "CANCELADO_PRESTADOR", "CANCELADO_CLIENTE", "CANCELADO"])))
     categoria_id = request.args.get("categoria_id", type=int)
     fecha_desde, fecha_hasta = request.args.get("fecha_desde"), request.args.get("fecha_hasta")
     if categoria_id:
@@ -358,6 +368,8 @@ def mis_oportunidades():
                       "no_leidos": no_leidos})
     categorias = Categoria.query.filter_by(activo=True).order_by(Categoria.nombre).all()
     return render_template("demandas/oportunidades.html", items=items, categorias=categorias,
+                           destacado_id=request.args.get("matching_id", type=int),
+                           abrir_chat=request.args.get("abrir_chat") == "1",
                            filtros={"categoria_id": categoria_id or "", "fecha_desde": fecha_desde or "",
                                     "fecha_hasta": fecha_hasta or ""})
 

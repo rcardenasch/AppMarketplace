@@ -115,3 +115,11 @@ document.addEventListener('DOMContentLoaded', () => {
     update();
   });
 });
+
+
+// Tooltips accesibles para botones de solo icono.
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('[data-bs-toggle="tooltip"], .icon-action[title]').forEach(el => {
+    if (window.bootstrap?.Tooltip) new bootstrap.Tooltip(el, { trigger: 'hover focus', boundary: 'window' });
+  });
+});

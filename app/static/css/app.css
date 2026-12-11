@@ -746,3 +746,25 @@ body.sidebar-collapsed .sidebar-link i { font-size:19px; }
 html[data-theme="dark"] .chat-bubble { background:#28334b;color:#edf2ff; }
 html[data-theme="dark"] .chat-row.mine .chat-bubble { background:#263d76;color:#f4f6ff; }
 html[data-theme="dark"] .chat-messages { background:#151e30; }
+
+
+/* Acciones iconográficas y controles sencillos */
+.icon-action { width:38px; height:36px; display:inline-grid; place-items:center; padding:0; flex:0 0 auto; }
+.icon-action i { font-size:1.05rem; }
+.request-list th,.opportunity-list th { white-space:nowrap; font-size:.76rem; text-transform:uppercase; letter-spacing:.035em; color:var(--bs-secondary-color); background:var(--bs-tertiary-bg); }
+.request-list td,.opportunity-list td { padding:.8rem .9rem; }
+.opportunity-list tr[hidden] { display:none!important; }
+.mobile-top-action { position:relative; border:0; background:rgba(255,255,255,.12); color:#fff; border-radius:10px; width:35px;height:35px;display:grid;place-items:center;flex:none; }
+.mobile-top-action i { font-size:1.1rem; }
+.mobile-logout-form { margin:0; }
+.notification-count { position:absolute;top:-5px;right:-5px;min-width:17px;height:17px;padding:0 3px;border-radius:20px;background:#e53935;color:white;border:1px solid white;font-size:10px;font-weight:700;display:grid;place-items:center; }
+.rating-picker { display:flex;justify-content:center;gap:8px;margin:8px 0 2px; }
+.rating-star { border:0;background:transparent;color:#cbd1dc;font-size:2rem;padding:2px;transition:transform .12s,color .12s; }
+.rating-star.active { color:#f5ad24; }
+.rating-star:hover { transform:scale(1.15); }
+@media(max-width:420px) { .mobile-brand { display:none; } .mobile-user-name { max-width:55vw; } }
+@media(min-width:992px) { .mobile-top-action,.mobile-logout-form { display:none; } }
+.cert-manager > summary { cursor:pointer; list-style:none; }
+.cert-manager > summary::-webkit-details-marker { display:none; }
+.cert-manager > summary::after { content:'+'; margin-left:8px; font-size:1.25rem; color:var(--bs-primary); }
+.cert-manager[open] > summary::after { content:'−'; }

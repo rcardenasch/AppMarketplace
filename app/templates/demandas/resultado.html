@@ -2,24 +2,26 @@
 {% block title %}Prestadores encontrados | Marketplace{% endblock %}
 
 {% block content %}
-<div class="container py-4">
+<div class="container py-4" id="solicitud-detalle">
   <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-4"><div class="flex-grow-1"><span class="badge text-bg-success mb-2">Tu solicitud</span><h2 class="fw-bold mb-1">{{ demanda.titulo }}</h2><p class="text-secondary mb-2">Solicitud #{{ demanda.id }} · {{ demanda.categoria.nombre }}{% if demanda.servicio %} / {{ demanda.servicio.nombre }}{% endif %}</p><div class="panel-card mt-3"><div class="small text-uppercase fw-semibold text-secondary mb-1">Descripción de tu necesidad</div><div class="fs-6" style="white-space:pre-wrap">{{ demanda.descripcion }}</div><div class="small text-secondary mt-2"><i class="bi bi-geo-alt me-1"></i>{{ demanda.departamento or '' }} · {{ demanda.provincia or '' }} · {{ demanda.distrito }}, {{ demanda.ciudad }}</div></div><div class="small text-secondary mt-3">{{ matches|length }} prestador(es) compatibles con tu solicitud</div></div><div class="d-flex flex-wrap gap-2">
-<button type="button" class="btn btn-outline-secondary" id="btn-rebuscar-resultados" data-demanda-id="{{ demanda.id }}"><i class="bi bi-arrow-repeat me-1"></i>Buscar nuevamente</button>
-<a class="btn btn-outline-primary" href="{{ url_for('demandas.mis_solicitudes') }}">Mis solicitudes</a>
-<a class="btn btn-primary" href="{{ url_for('demandas.nueva_demanda') }}">Nueva solicitud</a>
-{% if demanda.estado in ['PUBLICADA','EN_MATCHING','EN_PROCESO'] %}<button type="button" class="btn btn-outline-danger" id="btn-cancel-demand" data-id="{{ demanda.id }}">Cancelar demanda</button>{% endif %}
+{% if demanda.estado in ['PUBLICADA','EN_MATCHING'] %}
+<button type="button" class="btn btn-outline-secondary icon-action" id="btn-rebuscar-resultados" data-demanda-id="{{ demanda.id }}" data-bs-toggle="tooltip" title="Buscar prestadores nuevamente" aria-label="Buscar prestadores nuevamente"><i class="bi bi-arrow-repeat"></i></button>
+<button type="button" class="btn btn-outline-danger icon-action" id="btn-cancel-demand" data-id="{{ demanda.id }}" data-bs-toggle="tooltip" title="Cancelar esta solicitud" aria-label="Cancelar demanda"><i class="bi bi-x-circle"></i></button>
+{% endif %}
+<a class="btn btn-outline-primary icon-action" href="{{ url_for('demandas.mis_solicitudes') }}" data-bs-toggle="tooltip" title="Ver mis solicitudes" aria-label="Mis solicitudes"><i class="bi bi-clipboard-check"></i></a>
+{% if demanda.estado != 'EN_PROCESO' and demanda.estado != 'COMPLETADA' %}<a class="btn btn-primary icon-action" href="{{ url_for('demandas.nueva_demanda') }}" data-bs-toggle="tooltip" title="Crear una nueva solicitud" aria-label="Nueva solicitud"><i class="bi bi-plus-lg"></i></a>{% endif %}
 </div></div>
   <div class="row g-3 mb-4"><div class="col-md-4"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-secondary small">Candidatos encontrados</div><div class="display-6 fw-bold">{{ matches|length }}</div></div></div></div><div class="col-md-8"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="fw-semibold mb-2">Criterios del ranking</div><div class="d-flex flex-wrap gap-2"><span class="badge text-bg-primary">60% Compatibilidad</span><span class="badge text-bg-info">20% Reputación</span><span class="badge text-bg-success">20% Cercanía</span></div><small class="text-secondary d-block mt-2">Se consideran prestadores con perfil activo y especialidad compatible{% if demanda.servicio and demanda.servicio.requiere_certificacion %}; este servicio exige certificación aprobada y vigente{% else %}; la certificación no es obligatoria para este servicio{% endif %}.</small></div></div></div></div>
-  {% if demanda.estado == 'EN_PROCESO' %}<div class="d-flex justify-content-end mb-3"><button class="btn btn-outline-success" id="btn-complete-service" data-id="{{ demanda.id }}"><i class="bi bi-check2-all me-1"></i>Marcar servicio como concluido</button></div>{% endif %}
+  {% if demanda.estado == 'EN_PROCESO' %}<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3"><span class="badge text-bg-success"><i class="bi bi-check-circle me-1"></i>Prestador confirmado · Coordina tu servicio</span><button class="btn btn-success icon-action" id="btn-complete-service" data-id="{{ demanda.id }}" data-bs-toggle="tooltip" title="Confirmar que el servicio terminó" aria-label="Marcar servicio como concluido"><i class="bi bi-check2-all"></i></button></div>{% elif demanda.estado == 'COMPLETADA' %}<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3"><span class="badge text-bg-secondary">Servicio finalizado</span>{% if not calificacion %}<button class="btn btn-warning icon-action" id="btn-rate-service" data-id="{{ demanda.id }}" data-bs-toggle="tooltip" title="Calificar al prestador" aria-label="Calificar servicio"><i class="bi bi-star-fill"></i></button>{% else %}<span class="badge text-bg-success"><i class="bi bi-star-fill me-1"></i>Calificado: {{ calificacion.estrellas }}/5</span>{% endif %}</div>{% endif %}
 </div>
   {% if matches %}<div class="row g-3">{% for item in matches %}<div class="col-lg-6"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="d-flex justify-content-between gap-2"><div><h5 class="fw-bold mb-1">{{ item.nombre }}</h5><div class="text-secondary small">{{ item.ciudad }}{% if item.distrito %}, {{ item.distrito }}{% endif %}</div></div><span class="badge text-bg-primary align-self-start">{{ '%.1f'|format(item.score * 100) }}%</span></div><p class="my-3 small text-secondary">{{ item.descripcion|truncate(150) }}</p><div class="d-flex flex-wrap gap-3 small"><span><i class="bi bi-star-fill text-warning"></i> {{ '%.1f'|format(item.puntuacion) }}/5</span><span><i class="bi bi-check-circle text-success"></i> {{ item.trabajos_completados }} trabajos</span>{% if item.distancia_km is not none %}<span><i class="bi bi-geo-alt text-danger"></i> {{ '%.2f'|format(item.distancia_km) }} km</span>{% else %}<span><i class="bi bi-geo-alt"></i> Cercanía no calculada</span>{% endif %}</div><div class="progress mt-3" style="height:7px"><div class="progress-bar" style="width:{{ item.score * 100 }}%"></div></div>
 <div class="d-flex flex-wrap gap-2 mt-3">
-<button class="btn btn-sm btn-outline-primary btn-open-chat position-relative" data-id="{{ item.matching_id }}" aria-label="Abrir conversación" title="Abrir conversación"><i class="bi bi-whatsapp"></i>{% if item.no_leidos %}<span class="chat-unread-dot">{{ item.no_leidos }}</span>{% endif %}</button>
+<button class="btn btn-sm btn-outline-primary icon-action btn-open-chat position-relative" data-id="{{ item.matching_id }}" data-bs-toggle="tooltip" title="Conversar con el prestador" aria-label="Abrir conversación"><i class="bi bi-chat-dots"></i>{% if item.no_leidos %}<span class="chat-unread-dot">{{ item.no_leidos }}</span>{% endif %}</button>
 {% if item.estado in ['PENDIENTE','NOTIFICADO','PROPUESTO'] and demanda.estado in ['PUBLICADA','EN_MATCHING'] %}
-<button class="btn btn-sm btn-success btn-accept-provider" data-id="{{ item.matching_id }}"><i class="bi bi-check-circle me-1"></i>Confirmar prestador</button>
+<button class="btn btn-sm btn-success icon-action btn-accept-provider" data-id="{{ item.matching_id }}" data-bs-toggle="tooltip" title="Confirmar este prestador" aria-label="Confirmar prestador"><i class="bi bi-check-lg"></i></button>
 {% elif item.estado == 'ACEPTADO' %}
 <span class="badge text-bg-success">Prestador confirmado</span>
-{% if item.telefono %}<a class="btn btn-sm btn-outline-success" href="tel:{{ item.telefono|replace(' ','') }}"><i class="bi bi-telephone me-1"></i>Llamar</a><a class="btn btn-sm btn-success" target="_blank" rel="noopener" href="https://wa.me/{{ item.telefono_whatsapp }}"><i class="bi bi-whatsapp me-1"></i>WhatsApp</a>{% endif %}
+{% if item.telefono %}<a class="btn btn-sm btn-outline-success icon-action" href="tel:{{ item.telefono|replace(' ','') }}" data-bs-toggle="tooltip" title="Llamar al prestador" aria-label="Llamar"><i class="bi bi-telephone"></i></a><a class="btn btn-sm btn-success icon-action" target="_blank" rel="noopener" href="https://wa.me/{{ item.telefono_whatsapp }}" data-bs-toggle="tooltip" title="Contactar por WhatsApp" aria-label="WhatsApp"><i class="bi bi-whatsapp"></i></a>{% endif %}
 {% endif %}
 </div></div></div></div>{% endfor %}</div>
   {% else %}<div class="alert alert-warning">No encontramos prestadores compatibles por ahora. La solicitud quedó publicada. Verifica que existan prestadores activos en la categoría seleccionada, con su perfil y especialidad completos y una ubicación dentro de su radio de atención. La certificación solo se exige cuando el servicio la tiene configurada como obligatoria.</div>{% endif %}
@@ -54,7 +56,23 @@ document.getElementById('btn-cancel-demand')?.addEventListener('click',async()=>
 const refreshButton=document.getElementById('btn-rebuscar-resultados');
 if(refreshButton)refreshButton.addEventListener('click',async()=>{refreshButton.disabled=true;try{const {response,data}=await apiFetch(`/demandas/${refreshButton.dataset.demandaId}/buscar-matches`,{method:'POST'});if(!response.ok||!data.ok)throw Error(data.message);await showAlert('success',`Búsqueda actualizada: ${data.total_prestadores} prestador(es) compatibles.`);location.reload();}catch(error){await showAlert('error',error.message);refreshButton.disabled=false;}});
 document.querySelectorAll('.btn-accept-provider').forEach(button=>button.addEventListener('click',async()=>{const c=await Swal.fire({title:'¿Confirmar este prestador?',text:'Se iniciará la coordinación directa.',icon:'question',showCancelButton:true,confirmButtonText:'Sí, confirmar',cancelButtonText:'Volver'});if(!c.isConfirmed)return;button.disabled=true;try{const {response,data}=await apiFetch(`/matches/${button.dataset.id}/aceptar`,{method:'POST'});if(!response.ok||!data.ok)throw Error(data.message);await showAlert('success',data.message);location.reload();}catch(e){showAlert('error',e.message);button.disabled=false;}}));
-document.getElementById('btn-complete-service')?.addEventListener('click',async()=>{const c=await Swal.fire({title:'¿El servicio fue concluido?',text:'Podrás continuar con la calificación del prestador.',icon:'question',showCancelButton:true,confirmButtonText:'Sí, concluir',cancelButtonText:'Cancelar'});if(!c.isConfirmed)return;const {response,data}=await apiFetch(`/demandas/${document.getElementById('btn-complete-service').dataset.id}/completar`,{method:'POST'});if(!response.ok||!data.ok)return showAlert('error',data.message);await showAlert('success',data.message);location.reload();});
+document.getElementById('btn-complete-service')?.addEventListener('click',async()=>{
+ const c=await Swal.fire({title:'¿El servicio terminó?',text:'Después podrás calificar la atención recibida.',icon:'question',showCancelButton:true,confirmButtonText:'Sí, concluir',cancelButtonText:'Volver'});if(!c.isConfirmed)return;
+ const id=document.getElementById('btn-complete-service').dataset.id;
+ const {response,data}=await apiFetch(`/demandas/${id}/completar`,{method:'POST'});if(!response.ok||!data.ok)return showAlert('error',data.message);
+ const enviada=await abrirCalificacion(id);
+ if(!enviada)location.reload();
+});
+document.getElementById('btn-rate-service')?.addEventListener('click',()=>abrirCalificacion(document.getElementById('btn-rate-service').dataset.id));
+async function abrirCalificacion(id){
+ let estrellas=5;
+ const html=`<div class="rating-picker" role="radiogroup" aria-label="Calificación">${[1,2,3,4,5].map(n=>`<button type="button" class="rating-star ${n<=5?'active':''}" data-rating="${n}" aria-label="${n} estrellas"><i class="bi bi-star-fill"></i></button>`).join('')}</div><div id="rating-label" class="small text-secondary mb-3">Excelente</div><textarea id="rating-comment" class="swal2-textarea" maxlength="1000" placeholder="Comentario (opcional)"></textarea>`;
+ const result=await Swal.fire({title:'¿Cómo fue el servicio?',html,showCancelButton:true,confirmButtonText:'Enviar calificación',cancelButtonText:'Ahora no',didOpen:()=>{document.querySelectorAll('.rating-star').forEach(b=>b.addEventListener('click',()=>{estrellas=Number(b.dataset.rating);document.querySelectorAll('.rating-star').forEach(x=>x.classList.toggle('active',Number(x.dataset.rating)<=estrellas));document.getElementById('rating-label').textContent=['','Muy malo','Malo','Regular','Bueno','Excelente'][estrellas];}));}});
+ if(!result.isConfirmed)return false;
+ const {response,data}=await apiFetch(`/demandas/${id}/calificar`,{method:'POST',body:JSON.stringify({estrellas,comentario:document.getElementById('rating-comment')?.value||''})});
+ if(!response.ok||!data.ok)return showAlert('error',data.message||'No se pudo guardar la calificación.');
+ await showAlert('success',data.message);location.href='/demandas/mis-solicitudes';return true;
+}
 
 async function actualizarGlobosChat(){
  try{
@@ -69,5 +87,7 @@ async function actualizarGlobosChat(){
  }catch(_){}
 }
 actualizarGlobosChat();setInterval(actualizarGlobosChat,5000);
+const autoChat=new URLSearchParams(location.search).get('abrir_chat');
+if(autoChat){const chatButton=document.querySelector(`.btn-open-chat[data-id="${autoChat}"]`);if(chatButton)setTimeout(()=>chatButton.click(),350);}
 </script>
 {% endblock %}

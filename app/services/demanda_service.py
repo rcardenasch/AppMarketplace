@@ -1,7 +1,7 @@
 from decimal import Decimal, InvalidOperation
 
 from app.extensions.database import db
-from app.models import Categoria, Demanda, Servicio, Usuario
+from app.models import Categoria, Demanda, Servicio, Usuario, Matching, PerfilProfesional, EventoDemanda
 from app.services.embedding_service import EmbeddingService
 from app.services.matching_service import MatchingService
 
@@ -74,6 +74,20 @@ class DemandaService:
 
             # Un único motor de matching evita que la ruta y el servicio tengan reglas diferentes.
             prestadores = MatchingService.generar_matches(demanda, limite=10)
+            # Aviso prioritario para cada prestador que recibe una oportunidad nueva.
+            for candidato in prestadores:
+                match = Matching.query.filter_by(demanda_id=demanda.id, perfil_id=candidato["perfil_id"]).first()
+                perfil = db.session.get(PerfilProfesional, candidato["perfil_id"])
+                if match and perfil and not EventoDemanda.query.filter_by(
+                    matching_id=match.id, destinatario_id=perfil.usuario_id,
+                    tipo="OPORTUNIDAD_NUEVA", leido=False
+                ).first():
+                    db.session.add(EventoDemanda(
+                        demanda_id=demanda.id, matching_id=match.id,
+                        remitente_id=cliente.id, destinatario_id=perfil.usuario_id,
+                        tipo="OPORTUNIDAD_NUEVA",
+                        mensaje="Tienes una nueva oportunidad de trabajo: {}".format(demanda.titulo)
+                    ))
             demanda.estado = "PUBLICADA"
             db.session.commit()
             return {"success": True, "demanda_id": demanda.id, "estado": demanda.estado,
@@ -101,6 +115,20 @@ class DemandaService:
                 )
 
             candidatos = MatchingService.generar_matches(demanda, limite=limite)
+            for candidato in candidatos:
+                match = Matching.query.filter_by(demanda_id=demanda.id, perfil_id=candidato["perfil_id"]).first()
+                perfil = db.session.get(PerfilProfesional, candidato["perfil_id"])
+                aviso_pendiente = EventoDemanda.query.filter_by(
+                    matching_id=match.id, destinatario_id=perfil.usuario_id,
+                    tipo="OPORTUNIDAD_NUEVA", leido=False
+                ).first() if match and perfil else None
+                if match and perfil and not aviso_pendiente:
+                    db.session.add(EventoDemanda(
+                        demanda_id=demanda.id, matching_id=match.id,
+                        remitente_id=demanda.cliente_id, destinatario_id=perfil.usuario_id,
+                        tipo="OPORTUNIDAD_NUEVA",
+                        mensaje="Hay una nueva oportunidad compatible: {}".format(demanda.titulo)
+                    ))
             demanda.estado = "PUBLICADA"
             db.session.commit()
             return {"demanda_id": demanda.id, "total_prestadores": len(candidatos),

@@ -1,11 +1,12 @@
 from flask import Blueprint, jsonify, render_template, request, abort, current_app, send_from_directory
 from flask_login import current_user
 from pathlib import Path
+from datetime import datetime
 from uuid import uuid4
 from werkzeug.utils import secure_filename
 from sqlalchemy import or_
 from app.extensions.database import db
-from app.models import Demanda, Matching, PerfilProfesional, Usuario, EventoDemanda, Ubicacion
+from app.models import Demanda, Matching, PerfilProfesional, Usuario, EventoDemanda, Ubicacion, Contrato, Calificacion
 from app.utils.decorators import roles_required
 
 flujo_bp = Blueprint("flujo", __name__)
@@ -39,6 +40,15 @@ def aceptar_prestador(matching_id):
     match.estado = "ACEPTADO"
     demanda.estado = "EN_PROCESO"
     perfil = db.session.get(PerfilProfesional, match.perfil_id)
+    contrato = Contrato.query.filter_by(demanda_id=demanda.id).first()
+    if contrato is None:
+        db.session.add(Contrato(demanda_id=demanda.id, prestador_id=perfil.usuario_id,
+                                monto=0, estado="EN_PROCESO", fecha_inicio=datetime.utcnow()))
+    elif not contrato.calificacion:
+        contrato.prestador_id = perfil.usuario_id
+        contrato.estado = "EN_PROCESO"
+        contrato.fecha_inicio = datetime.utcnow()
+        contrato.fecha_fin = None
     _evento(demanda.id, match.id, perfil.usuario_id, "ACEPTACION",
             f"El cliente confirmó tu participación en «{demanda.titulo}». Ya pueden coordinar directamente.")
     db.session.commit()
@@ -178,6 +188,10 @@ def cancelar_servicio_prestador(matching_id):
         # Se actualiza la relación confirmada y se devuelve la demanda al estado
         # publicable para que el cliente pueda elegir otro prestador.
         match.estado = "CANCELADO_PRESTADOR"
+        contrato = Contrato.query.filter_by(demanda_id=demanda.id).first()
+        if contrato and not contrato.calificacion:
+            contrato.estado = "CANCELADO"
+            contrato.fecha_fin = datetime.utcnow()
         demanda.estado = "PUBLICADA"
         db.session.add(EventoDemanda(
             demanda_id=demanda.id,
@@ -200,16 +214,35 @@ def cancelar_servicio_prestador(matching_id):
 def mis_notificaciones():
     avisos = (EventoDemanda.query.filter_by(destinatario_id=current_user.id, leido=False)
               .order_by(EventoDemanda.created_at.desc()).limit(15).all())
-    payload = [{
-        "id": aviso.id, "tipo": aviso.tipo,
-        "mensaje": aviso.mensaje,
-        "fecha": aviso.created_at.strftime("%d/%m/%Y %H:%M"),
-    } for aviso in avisos]
+    payload = []
     for aviso in avisos:
-        aviso.leido = True
-    if avisos:
-        db.session.commit()
+        demanda = db.session.get(Demanda, aviso.demanda_id)
+        es_cliente = bool(demanda and demanda.cliente_id == current_user.id)
+        if aviso.matching_id:
+            destino = (f"/demandas/{aviso.demanda_id}/matches?abrir_chat={aviso.matching_id}#solicitud-detalle"
+                       if es_cliente else f"/demandas/mis-oportunidades?matching_id={aviso.matching_id}&abrir_chat=1#oportunidad-{aviso.matching_id}")
+        else:
+            destino = "/demandas/mis-solicitudes" if es_cliente else "/demandas/mis-oportunidades"
+        payload.append({
+            "id": aviso.id, "tipo": aviso.tipo, "mensaje": aviso.mensaje,
+            "fecha": aviso.created_at.strftime("%d/%m/%Y %H:%M"),
+            "demanda_id": aviso.demanda_id, "matching_id": aviso.matching_id,
+            "url": destino,
+        })
+    # No marcar como leído aquí: se hace únicamente cuando el usuario abre el aviso.
     return jsonify(ok=True, notificaciones=payload)
+
+
+@flujo_bp.post("/notificaciones/<int:evento_id>/leer")
+@roles_required("CLIENTE", "PRESTADOR")
+def marcar_notificacion_leida(evento_id):
+    aviso = EventoDemanda.query.filter_by(id=evento_id, destinatario_id=current_user.id).first()
+    if not aviso:
+        abort(404)
+    aviso.leido = True
+    db.session.commit()
+    return jsonify(ok=True)
+
 
 @flujo_bp.get("/admin/monitoreo")
 @roles_required("ADMIN")
@@ -272,6 +305,10 @@ def completar_demanda(demanda_id):
     if demanda.estado != "EN_PROCESO":
         return jsonify(ok=False, message="Solo puedes concluir una solicitud en proceso."), 409
     demanda.estado = "COMPLETADA"
+    contrato = Contrato.query.filter_by(demanda_id=demanda.id).first()
+    if contrato:
+        contrato.estado = "COMPLETADO"
+        contrato.fecha_fin = datetime.utcnow()
     match = Matching.query.filter_by(demanda_id=demanda.id, estado="ACEPTADO").first()
     if match:
         perfil = db.session.get(PerfilProfesional, match.perfil_id)
@@ -282,3 +319,39 @@ def completar_demanda(demanda_id):
                     f"El cliente marcó como concluido el servicio «{demanda.titulo}».")
     db.session.commit()
     return jsonify(ok=True, message="Servicio marcado como concluido. Ya puedes calificar al prestador.")
+
+
+@flujo_bp.post("/demandas/<int:demanda_id>/calificar")
+@roles_required("CLIENTE")
+def calificar_servicio(demanda_id):
+    demanda = db.session.get(Demanda, demanda_id)
+    if not demanda or demanda.cliente_id != current_user.id:
+        abort(404)
+    if demanda.estado != "COMPLETADA":
+        return jsonify(ok=False, message="Primero debes concluir el servicio."), 409
+    contrato = Contrato.query.filter_by(demanda_id=demanda.id).with_for_update().first()
+    if not contrato:
+        return jsonify(ok=False, message="No se encontró la contratación asociada."), 409
+    if Calificacion.query.filter_by(contrato_id=contrato.id).first():
+        return jsonify(ok=False, message="Este servicio ya fue calificado."), 409
+    data = request.get_json(silent=True) or {}
+    try:
+        estrellas = int(data.get("estrellas", 0))
+    except (TypeError, ValueError):
+        estrellas = 0
+    comentario = str(data.get("comentario") or "").strip()
+    if estrellas < 1 or estrellas > 5:
+        return jsonify(ok=False, message="Selecciona una calificación de 1 a 5 estrellas."), 400
+    if len(comentario) > 1000:
+        return jsonify(ok=False, message="El comentario no puede superar 1000 caracteres."), 400
+    anteriores = Calificacion.query.filter_by(prestador_id=contrato.prestador_id).all()
+    rating = Calificacion(contrato_id=contrato.id, cliente_id=current_user.id,
+                          prestador_id=contrato.prestador_id, estrellas=estrellas,
+                          comentario=comentario)
+    db.session.add(rating)
+    perfil = PerfilProfesional.query.filter_by(usuario_id=contrato.prestador_id).with_for_update().first()
+    if perfil:
+        total = sum(x.estrellas for x in anteriores) + estrellas
+        perfil.puntuacion = round(total / (len(anteriores) + 1), 2)
+    db.session.commit()
+    return jsonify(ok=True, message="¡Gracias! Tu calificación fue registrada.")

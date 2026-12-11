@@ -1926,7 +1926,26 @@ WHERE c.slug = 'pozo-agua-y-bombeo'
 AND NOT EXISTS (SELECT 1 FROM servicios s WHERE s.categoria_id=c.id AND lower(s.nombre)=lower('Reparación de bombas sumergibles'));
 COMMIT;
 
--- Act: 04/12/2026
+
+--
+-- Mejoras del flujo de contratación y calificación.
+-- Ejecutar una sola vez en la base PostgreSQL existente.
+
+-- Una solicitud solo puede generar una contratación confirmada.
+CREATE INDEX IF NOT EXISTS ix_contratos_demanda_id
+    ON contratos (demanda_id);
+
+-- Una contratación solo puede recibir una calificación.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_calificaciones_contrato_id
+    ON calificaciones (contrato_id);
+
+CREATE INDEX IF NOT EXISTS ix_eventos_destinatario_no_leido
+    ON eventos_demanda (destinatario_id, leido, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS ix_calificaciones_prestador
+    ON calificaciones (prestador_id, created_at DESC);
+
+
 
 select * from usuarios;
 select * from perfil_profesional;
@@ -1946,5 +1965,5 @@ inner join perfil_servicios ps on pp.id=ps.perfil_id
 inner join servicios s on ps.servicio_id=s.id
 ;
 
-
+-- Act: 11/12/2026
 

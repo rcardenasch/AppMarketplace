@@ -21,6 +21,8 @@
   <button type="button" class="mobile-menu-trigger" data-sidebar-open aria-label="Abrir menú"><i class="bi bi-list"></i></button>
   <a href="{{ url_for('index') }}" class="mobile-brand">AYACUCHO <strong>SERVICIOS</strong></a>
   <span class="mobile-user-name">{{ current_user.nombre_completo }}</span>
+  <button type="button" class="mobile-top-action" data-open-notifications title="Avisos" aria-label="Avisos"><i class="bi bi-bell"></i><span class="notification-count d-none"></span></button>
+  <form method="post" action="{{ url_for('auth.logout') }}" class="mobile-logout-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="mobile-top-action" title="Cerrar sesión" aria-label="Cerrar sesión"><i class="bi bi-box-arrow-right"></i></button></form>
 </div>
 <aside class="app-sidebar" id="appSidebar">
   <div class="sidebar-brand">
@@ -117,6 +119,38 @@ document.addEventListener('DOMContentLoaded',()=>{
 });
 </script>
 <script src="{{ url_for('static', filename='js/location.js') }}"></script>
+{% if current_user.is_authenticated and not current_user.has_role('ADMIN') %}
+<script>
+(() => {
+  const shown = new Set(); let checking = false;
+  const bell = document.querySelector('[data-open-notifications]');
+  async function revisarAvisos() {
+    if (checking || document.hidden) return; checking = true;
+    try {
+      const {response,data} = await apiFetch('/notificaciones/api');
+      if (!response.ok || !data.ok) return;
+      const pendientes = data.notificaciones || [];
+      document.querySelectorAll('.notification-count').forEach(el => {
+        el.textContent = pendientes.length > 9 ? '9+' : pendientes.length;
+        el.classList.toggle('d-none', pendientes.length === 0);
+      });
+      const aviso = pendientes.find(x => !shown.has(x.id));
+      if (!aviso) return;
+      shown.add(aviso.id);
+      const result = await Swal.fire({icon:'info',title:'Tienes un aviso nuevo',text:aviso.mensaje,
+        footer:aviso.fecha,showCancelButton:true,confirmButtonText:'Ver aviso',cancelButtonText:'Después',
+        confirmButtonColor:'#3858d6',allowOutsideClick:true});
+      if (result.isConfirmed) {
+        await apiFetch(`/notificaciones/${aviso.id}/leer`, {method:'POST'});
+        window.location.href = aviso.url;
+      }
+    } catch (_) {} finally { checking = false; }
+  }
+  bell?.addEventListener('click', () => { shown.clear(); revisarAvisos(); });
+  revisarAvisos(); setInterval(revisarAvisos, 9000);
+})();
+</script>
+{% endif %}
 {% block scripts %}{% endblock %}
 </body>
 </html>
