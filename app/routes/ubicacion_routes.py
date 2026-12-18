@@ -73,6 +73,7 @@ def api_mi_ubicacion():
             "departamento": ubicacion.departamento,
             "provincia": ubicacion.provincia,
             "distrito": ubicacion.distrito,
+            "ciudad": perfil.ciudad,
             "direccion": ubicacion.direccion,
             "referencia": ubicacion.referencia,
             "latitud": float(ubicacion.latitud) if ubicacion.latitud is not None else None,
@@ -102,6 +103,7 @@ def detalle(perfil_id):
         "departamento": ubicacion.departamento,
         "provincia": ubicacion.provincia,
         "distrito": ubicacion.distrito,
+        "ciudad": ubicacion.perfil.ciudad if ubicacion.perfil else None,
         "direccion": ubicacion.direccion,
         "latitud": float(ubicacion.latitud) if ubicacion.latitud is not None else None,
         "longitud": float(ubicacion.longitud) if ubicacion.longitud is not None else None

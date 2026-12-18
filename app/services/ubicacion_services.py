@@ -3,6 +3,7 @@ from decimal import Decimal, InvalidOperation
 
 from app.extensions import db
 from app.models.ubicacion import Ubicacion
+from app.models.perfil_profesional import PerfilProfesional
 
 
 class UbicacionService:
@@ -68,6 +69,12 @@ class UbicacionService:
         ubicacion.departamento = departamento
         ubicacion.provincia = provincia
         ubicacion.distrito = distrito
+        ciudad = (datos.get("ciudad") or "").strip()
+        perfil = db.session.get(PerfilProfesional, perfil_id)
+        if perfil and ciudad:
+            perfil.ciudad = ciudad
+        elif perfil and not perfil.ciudad:
+            perfil.ciudad = distrito
         ubicacion.direccion = (datos.get("direccion") or "").strip() or None
         ubicacion.referencia = (datos.get("referencia") or "").strip() or None
         ubicacion.latitud = latitud

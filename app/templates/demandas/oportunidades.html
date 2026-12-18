@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Oportunidades | Marketplace{% endblock %}
+{% block title %}Oportunidades | Chamba{% endblock %}
 {% block content %}
 <div class="container py-4">
   <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3"><div><span class="eyebrow">PANEL DEL PRESTADOR</span><h2 class="fw-bold mb-1">Mis oportunidades</h2><p class="text-secondary mb-0">Revisa nuevas ofertas, servicios confirmados y trabajos concluidos.</p></div></div>
@@ -13,21 +13,26 @@
     <button type="button" class="btn btn-sm btn-primary" data-op-filter="TODAS">Todas</button>
     <button type="button" class="btn btn-sm btn-outline-primary" data-op-filter="PUBLICADA">Publicadas</button>
     <button type="button" class="btn btn-sm btn-outline-success" data-op-filter="CONFIRMADA">Confirmadas</button>
-    <button type="button" class="btn btn-sm btn-outline-secondary" data-op-filter="FINALIZADA">Finalizadas</button>
+    <button type="button" class="btn btn-sm btn-outline-info" data-op-filter="EN_PROCESO">En proceso</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-op-filter="FINALIZADA">Completadas</button>
   </div>
   {% if items %}<div class="table-responsive panel-card p-0"><table class="table table-hover align-middle mb-0 opportunity-list"><thead><tr><th>Trabajo</th><th>Cliente / zona</th><th>Fecha</th><th>Estado</th><th class="text-end">Acciones</th></tr></thead><tbody>
   {% for item in items %}{% set d=item.demanda %}{% set m=item.match %}
-  {% set grupo = 'CONFIRMADA' if m.estado == 'ACEPTADO' and d.estado == 'EN_PROCESO' else ('FINALIZADA' if d.estado == 'COMPLETADA' else ('PUBLICADA' if d.estado in ['PUBLICADA','EN_MATCHING'] else 'OTRA')) %}
+  {% set grupo = 'CANCELADA' if m.estado.startswith('CANCELADO') or d.estado == 'CANCELADA' else ('CONFIRMADA' if m.estado == 'ACEPTADO' and d.estado == 'CONFIRMADA' else ('EN_PROCESO' if d.estado == 'EN_PROCESO' else ('FINALIZADA' if d.estado == 'COMPLETADA' else ('PUBLICADA' if d.estado in ['PUBLICADA','EN_MATCHING'] else 'OTRA')))) %}
   <tr id="oportunidad-{{ m.id }}" data-op-status="{{ grupo }}" class="{{ 'table-primary' if destacado_id == m.id else '' }}">
     <td><div class="fw-semibold">{{ d.titulo }}</div><small class="text-secondary">{{ d.servicio.nombre if d.servicio else d.categoria.nombre }} · {{ '%.0f'|format((m.score or 0)*100) }}% compatible</small></td>
     <td><div class="small fw-semibold">{{ d.cliente.nombre_completo }}</div><small class="text-secondary">{{ d.distrito }}, {{ d.ciudad }}</small></td>
     <td class="small text-secondary">{{ d.created_at.strftime('%d/%m/%Y') if d.created_at else '' }}</td>
-    <td>{% if grupo == 'PUBLICADA' %}<span class="badge text-bg-primary">Nueva oportunidad</span>{% elif grupo == 'CONFIRMADA' %}<span class="badge text-bg-success">Confirmada</span>{% elif grupo == 'FINALIZADA' %}<span class="badge text-bg-secondary">Finalizada</span>{% elif m.estado.startswith('CANCELADO') or d.estado == 'CANCELADA' %}<span class="badge text-bg-danger">Cancelada</span>{% else %}<span class="badge text-bg-light text-dark">{{ m.estado|replace('_',' ')|title }}</span>{% endif %}</td>
+    <td>{% if grupo == 'PUBLICADA' %}<span class="badge text-bg-primary">Nueva oportunidad</span>{% elif grupo == 'CONFIRMADA' %}<span class="badge text-bg-success">Confirmada</span>{% elif grupo == 'EN_PROCESO' %}<span class="badge text-bg-info">En proceso</span>{% elif grupo == 'FINALIZADA' %}<span class="badge text-bg-secondary">Completada</span>{% elif grupo == 'CANCELADA' %}<span class="badge text-bg-danger">Cancelada</span>{% else %}<span class="badge text-bg-light text-dark">{{ m.estado|replace('_',' ')|title }}</span>{% endif %}</td>
     <td><div class="d-flex justify-content-end gap-1">
       <button class="btn btn-sm btn-outline-primary icon-action btn-open-chat position-relative" data-id="{{ m.id }}" data-bs-toggle="tooltip" title="Conversar con el cliente" aria-label="Abrir conversación"><i class="bi bi-chat-dots"></i>{% if item.no_leidos %}<span class="chat-unread-dot">{{ item.no_leidos }}</span>{% endif %}</button>
-      {% if m.estado == 'ACEPTADO' and d.estado == 'EN_PROCESO' %}
+      {% if m.estado == 'ACEPTADO' and d.estado == 'CONFIRMADA' %}
+        <button class="btn btn-sm btn-success icon-action btn-start-service" data-id="{{ m.id }}" data-bs-toggle="tooltip" title="Iniciar servicio" aria-label="Iniciar servicio"><i class="bi bi-play-fill"></i></button>
         <button class="btn btn-sm btn-outline-danger icon-action btn-cancel-service" data-id="{{ m.id }}" data-bs-toggle="tooltip" title="Cancelar servicio confirmado" aria-label="Cancelar servicio"><i class="bi bi-x-circle"></i></button>
         {% if d.cliente.telefono %}<a class="btn btn-sm btn-outline-success icon-action" href="tel:{{ d.cliente.telefono|replace(' ','') }}" data-bs-toggle="tooltip" title="Llamar al cliente" aria-label="Llamar"><i class="bi bi-telephone"></i></a><a class="btn btn-sm btn-outline-success icon-action" target="_blank" rel="noopener" href="https://wa.me/{{ item.telefono_whatsapp }}" data-bs-toggle="tooltip" title="WhatsApp" aria-label="WhatsApp"><i class="bi bi-whatsapp"></i></a>{% endif %}
+      {% elif m.estado == 'ACEPTADO' and d.estado == 'EN_PROCESO' %}
+        <button class="btn btn-sm btn-outline-danger icon-action btn-cancel-service" data-id="{{ m.id }}" data-bs-toggle="tooltip" title="Cancelar servicio" aria-label="Cancelar servicio"><i class="bi bi-x-circle"></i></button>
+        {% if d.cliente.telefono %}<a class="btn btn-sm btn-outline-success icon-action" href="tel:{{ d.cliente.telefono|replace(' ','') }}" data-bs-toggle="tooltip" title="Llamar al cliente" aria-label="Llamar"><i class="bi bi-telephone"></i></a>{% endif %}
       {% endif %}
     </div></td>
   </tr>{% endfor %}</tbody></table></div>
@@ -35,10 +40,11 @@
 </div>
 {% endblock %}
 {% block scripts %}
-<div class="modal fade" id="providerChatModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered modal-lg"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">Conversación con el cliente</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><div id="providerChatMessages" class="chat-messages border rounded p-3 mb-3"></div><textarea id="providerChatInput" class="form-control mb-2" rows="2" maxlength="2000" placeholder="Escribe un mensaje..."></textarea><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><label class="btn btn-sm btn-outline-secondary mb-0"><i class="bi bi-paperclip"></i> Adjuntar archivo<input id="providerChatFile" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf" hidden></label><small class="text-secondary" id="providerChatFileName">JPG, PNG, WEBP o PDF · Máx. 8 MB</small></div></div><div class="modal-footer"><button class="btn btn-primary" id="providerChatSend">Enviar</button></div></div></div></div>
+<div class="modal fade" id="providerChatModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered modal-lg"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">Conversación con el cliente</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><div id="providerChatMessages" class="chat-messages border rounded p-3 mb-3"></div><textarea id="providerChatInput" class="form-control mb-2" rows="2" maxlength="2000" placeholder="Escribe un mensaje..."></textarea><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><label class="btn btn-sm btn-outline-secondary mb-0"><i class="bi bi-paperclip"></i> Adjuntar archivo<input id="providerChatFile" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf" hidden></label><small class="text-secondary" id="providerChatFileName">JPG, PNG, WEBP o PDF · Máx. 8 MB</small></div></div><div class="modal-footer"><button class="btn btn-primary icon-action" id="providerChatSend" type="button" aria-label="Enviar mensaje" title="Enviar mensaje"><i class="bi bi-send-fill"></i></button></div></div></div></div>
 <script>
 document.querySelectorAll('[data-op-filter]').forEach(button=>button.addEventListener('click',()=>{
- document.querySelectorAll('[data-op-filter]').forEach(b=>{b.classList.toggle('btn-primary',b===button);b.classList.toggle('btn-outline-primary',b!==button);b.classList.toggle('btn-success',b===button&&button.dataset.opFilter==='CONFIRMADA');b.classList.toggle('btn-outline-success',b!==button&&b.dataset.opFilter==='CONFIRMADA');b.classList.toggle('btn-secondary',b===button&&button.dataset.opFilter==='FINALIZADA');b.classList.toggle('btn-outline-secondary',b!==button&&b.dataset.opFilter==='FINALIZADA');});
+ const colors={TODAS:'primary',PUBLICADA:'primary',CONFIRMADA:'success',EN_PROCESO:'info',FINALIZADA:'secondary'};
+ document.querySelectorAll('[data-op-filter]').forEach(b=>{const color=colors[b.dataset.opFilter]||'primary';b.className=`btn btn-sm ${b===button?'btn-':'btn-outline-'}${color}`;});
  document.querySelectorAll('.opportunity-list tbody tr').forEach(row=>row.hidden=button.dataset.opFilter!=='TODAS'&&row.dataset.opStatus!==button.dataset.opFilter);
 }));
 let providerChatId=null;const providerChatEl=document.getElementById('providerChatModal');const providerChat=new bootstrap.Modal(providerChatEl);let providerChatPolling=null;
@@ -57,7 +63,7 @@ async function refreshProviderChat(){
 }
 document.querySelectorAll('.btn-open-chat').forEach(b=>b.addEventListener('click',async()=>{providerChatId=b.dataset.id;try{await refreshProviderChat();providerChat.show();}catch(e){showAlert('error',e.message);}}));
 document.getElementById('providerChatFile')?.addEventListener('change',e=>{document.getElementById('providerChatFileName').textContent=e.target.files[0]?.name||'JPG, PNG, WEBP o PDF · Máx. 8 MB';});
-document.getElementById('providerChatSend')?.addEventListener('click',async()=>{
+async function sendProviderChatMessage(){
  const input=document.getElementById('providerChatInput'),file=document.getElementById('providerChatFile').files[0];
  if(!input.value.trim()&&!file)return;
  const form=new FormData();form.append('mensaje',input.value.trim());if(file)form.append('archivo',file);
@@ -65,7 +71,15 @@ document.getElementById('providerChatSend')?.addEventListener('click',async()=>{
  if(!response.ok||!data.ok)return showAlert('error',data.message||'No se pudo enviar.');
  input.value='';document.getElementById('providerChatFile').value='';document.getElementById('providerChatFileName').textContent='JPG, PNG, WEBP o PDF · Máx. 8 MB';
  await refreshProviderChat();
-});
+}
+document.getElementById('providerChatSend')?.addEventListener('click',sendProviderChatMessage);
+document.getElementById('providerChatInput')?.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendProviderChatMessage();}});
+document.querySelectorAll('.btn-start-service').forEach(button=>button.addEventListener('click',async()=>{
+ const confirm=await Swal.fire({title:'¿Iniciar el servicio?',text:'El cliente verá que el trabajo está en proceso.',icon:'question',showCancelButton:true,confirmButtonText:'Iniciar servicio',cancelButtonText:'Ahora no'});
+ if(!confirm.isConfirmed)return;button.disabled=true;
+ try{const {response,data}=await apiFetch(`/matches/${button.dataset.id}/iniciar`,{method:'POST'});if(!response.ok||!data.ok)throw Error(data.message||'No se pudo iniciar.');await showAlert('success',data.message);location.reload();}
+ catch(error){await showAlert('error',error.message);button.disabled=false;}
+}));
 document.querySelectorAll('.btn-cancel-service').forEach(b=>b.addEventListener('click',async()=>{const {value,isConfirmed}=await Swal.fire({title:'Cancelar servicio',input:'textarea',inputLabel:'Motivo de la cancelación',inputPlaceholder:'Explica brevemente el motivo...',showCancelButton:true,confirmButtonText:'Cancelar servicio',cancelButtonText:'Volver',inputValidator:v=>!v||v.trim().length<5?'Indica un motivo de al menos 5 caracteres.':undefined});if(!isConfirmed)return;b.disabled=true;try{const {response,data}=await apiFetch(`/matches/${b.dataset.id}/cancelar-servicio`,{method:'POST',body:JSON.stringify({motivo:value})});if(!response.ok||!data.ok)throw Error(data.message);await showAlert('success',data.message);location.reload();}catch(e){await showAlert('error',e.message);b.disabled=false;}}));
 
 async function actualizarGlobosChat(){

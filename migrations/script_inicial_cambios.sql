@@ -1979,6 +1979,15 @@ CREATE INDEX IF NOT EXISTS ix_pagos_contrato_id ON pagos(contrato_id);
 CREATE INDEX IF NOT EXISTS ix_pagos_tipo ON pagos(tipo);
 CREATE INDEX IF NOT EXISTS ix_pagos_estado ON pagos(estado);
 
+--
+-- Normalización de estado intermedio heredado.
+-- EN_MATCHING era un estado técnico de la búsqueda; en el flujo de negocio
+-- corresponde a PUBLICADA. Los estados EN_PROCESO históricos se conservan
+-- porque no es posible inferir si el trabajo ya había comenzado.
+UPDATE demandas
+SET estado = 'PUBLICADA'
+WHERE estado = 'EN_MATCHING';
+
 
 select * from usuarios;
 select * from perfil_profesional;
@@ -1999,5 +2008,5 @@ inner join perfil_servicios ps on pp.id=ps.perfil_id
 inner join servicios s on ps.servicio_id=s.id
 ;
 
--- Actualizado: 14/12/2026
+-- Actualizado: 18/12/2026
 

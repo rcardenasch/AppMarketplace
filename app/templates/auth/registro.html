@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Crear cuenta | Marketplace{% endblock %}
+{% block title %}Crear cuenta | Chamba{% endblock %}
 {% block main_class %}auth-page{% endblock %}
 {% block content %}
 <div class="auth-card auth-card-wide">
@@ -26,7 +26,7 @@
         <input class="form-control" name="telefono" maxlength="20">
       </div>
       <div class="col-12">
-        <label class="form-label fw-semibold">¿Cómo deseas utilizar AppMarketplace?</label>
+        <label class="form-label fw-semibold">¿Cómo deseas utilizar Chamba?</label>
         <div class="register-role-cards">
           <button type="button" class="register-role-card {{ 'active' if rol_inicial == 'CLIENTE' else '' }}" data-register-role="CLIENTE"><i class="bi bi-search"></i><strong>Quiero contratar</strong><small>Necesito encontrar un servicio</small></button>
           <button type="button" class="register-role-card {{ 'active' if rol_inicial == 'PRESTADOR' else '' }}" data-register-role="PRESTADOR"><i class="bi bi-tools"></i><strong>Quiero ofrecer servicios</strong><small>Quiero recibir oportunidades</small></button>

@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% block title %}Iniciar sesión | Ayacucho Servicios{% endblock %}
+{% block title %}Iniciar sesión | Chamba{% endblock %}
 {% block main_class %}auth-page{% endblock %}
 {% block content %}
 <canvas id="loginParticles" class="login-particles" aria-hidden="true"></canvas>
 <div class="auth-orb auth-orb-one"></div><div class="auth-orb auth-orb-two"></div>
 <div class="auth-shell">
   <section class="auth-story">
-    <div class="auth-brand"><span class="auth-brand-mark"><i class="bi bi-grid-1x2-fill"></i></span> AYACUCHO<span>SERVICIOS</span></div>
+    <div class="auth-brand"><span class="auth-brand-mark"><img src="{{ url_for('static', filename='icons/chamba-192.png') }}" alt="Chamba"></span> CHAMBA</div>
     <div class="auth-story-content">
       <span class="auth-kicker"><i class="bi bi-stars me-2"></i>Marketplace de servicios locales</span>
       <h1>Lo que necesitas.<br><span>Conectado con quien sabe.</span></h1>
@@ -45,7 +45,7 @@
   <section class="auth-card">
     <div class="d-flex justify-content-between align-items-center mb-4">
       <div><span class="auth-form-eyebrow">TU ESPACIO DIGITAL</span><h2 class="fw-bold mt-1 mb-1">Bienvenido</h2><p class="text-secondary mb-0">Ingresa para continuar</p></div>
-      <button class="btn btn-light theme-toggle-auth" type="button" data-theme-toggle aria-label="Cambiar tema"><i class="bi bi-moon-stars"></i></button>
+      <div class="d-flex gap-2"><button class="btn btn-outline-primary d-none" type="button" data-pwa-install aria-label="Instalar Chamba"><i class="bi bi-download me-1"></i>Instalar</button><button class="btn btn-light theme-toggle-auth" type="button" data-theme-toggle aria-label="Cambiar tema"><i class="bi bi-moon-stars"></i></button></div>
     </div>
     {% if prestadores_destacados or servicios_destacados %}
     <section class="login-premium-mobile mb-3">

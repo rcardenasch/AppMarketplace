@@ -46,23 +46,44 @@ def aceptar_prestador(matching_id):
     if not monto_acordado.is_finite() or monto_acordado < 0 or monto_acordado > Decimal("99999999"):
         return jsonify(ok=False, message="El monto acordado debe ser un importe positivo válido."), 400
     match.estado = "ACEPTADO"
-    demanda.estado = "EN_PROCESO"
+    demanda.estado = "CONFIRMADA"
     perfil = db.session.get(PerfilProfesional, match.perfil_id)
     contrato = Contrato.query.filter_by(demanda_id=demanda.id).first()
     if contrato is None:
         db.session.add(Contrato(demanda_id=demanda.id, prestador_id=perfil.usuario_id,
-                                monto=monto_acordado, estado="EN_PROCESO", fecha_inicio=datetime.utcnow()))
+                                monto=monto_acordado, estado="CONFIRMADO", fecha_inicio=None))
     elif not contrato.calificacion:
         contrato.prestador_id = perfil.usuario_id
         contrato.monto = monto_acordado
-        contrato.estado = "EN_PROCESO"
-        contrato.fecha_inicio = datetime.utcnow()
+        contrato.estado = "CONFIRMADO"
+        contrato.fecha_inicio = None
         contrato.fecha_fin = None
     _evento(demanda.id, match.id, perfil.usuario_id, "ACEPTACION",
-            f"El cliente confirmó tu participación en «{demanda.titulo}». Ya pueden coordinar directamente.")
+            f"El cliente confirmó tu participación en «{demanda.titulo}». Coordinen el inicio del servicio.")
     db.session.commit()
-    return jsonify(ok=True, message="Prestador confirmado. Ya puedes contactarlo directamente.",
+    return jsonify(ok=True, message="Prestador confirmado. El servicio está en la fase Confirmada.",
                    telefono=(perfil.usuario.telefono or ""))
+
+
+@flujo_bp.post("/matches/<int:matching_id>/iniciar")
+@roles_required("PRESTADOR")
+def iniciar_servicio(matching_id):
+    perfil = current_user.perfil_profesional
+    match = Matching.query.filter_by(id=matching_id).with_for_update().first()
+    if not perfil or not match or match.perfil_id != perfil.id:
+        return jsonify(ok=False, message="No se encontró el servicio o no tienes permiso."), 404
+    demanda = Demanda.query.filter_by(id=match.demanda_id).with_for_update().first()
+    if not demanda or match.estado != "ACEPTADO" or demanda.estado != "CONFIRMADA":
+        return jsonify(ok=False, message="Solo puedes iniciar un servicio confirmado."), 409
+    demanda.estado = "EN_PROCESO"
+    contrato = Contrato.query.filter_by(demanda_id=demanda.id).first()
+    if contrato:
+        contrato.estado = "EN_PROCESO"
+        contrato.fecha_inicio = datetime.utcnow()
+    _evento(demanda.id, match.id, demanda.cliente_id, "INICIO_SERVICIO",
+            f"El prestador inició el servicio «{demanda.titulo}».")
+    db.session.commit()
+    return jsonify(ok=True, message="Servicio iniciado. El cliente ya puede ver el progreso actualizado.")
 
 
 @flujo_bp.route("/matches/<int:matching_id>/mensajes", methods=["GET", "POST"])
@@ -186,7 +207,7 @@ def cancelar_servicio_prestador(matching_id):
         if not demanda:
             return jsonify(ok=False, message="No se encontró la demanda asociada."), 404
 
-        if match.estado != "ACEPTADO" or demanda.estado != "EN_PROCESO":
+        if match.estado != "ACEPTADO" or demanda.estado not in ("CONFIRMADA", "EN_PROCESO"):
             return jsonify(ok=False, message="El servicio ya no está activo o no figura como confirmado."), 409
 
         data = request.get_json(silent=True) or {}
@@ -281,7 +302,7 @@ def api_monitoreo():
         })
     # Ubicación aproximada del prestador asociado a un servicio en curso.
     for d in demandas:
-        if d.estado not in ("EN_PROCESO", "COMPLETADA"):
+        if d.estado not in ("CONFIRMADA", "EN_PROCESO", "COMPLETADA"):
             continue
         accepted = Matching.query.filter_by(demanda_id=d.id, estado="ACEPTADO").first()
         if not accepted:
@@ -291,7 +312,7 @@ def api_monitoreo():
         if ubicacion and ubicacion.latitud is not None and ubicacion.longitud is not None:
             points.append({
                 "id": f"p-{d.id}", "tipo": "prestador",
-                "estado": "SERVICIO_CONCLUIDO" if d.estado == "COMPLETADA" else "EN_SERVICIO",
+                "estado": "SERVICIO_CONCLUIDO" if d.estado == "COMPLETADA" else ("SERVICIO_CONFIRMADO" if d.estado == "CONFIRMADA" else "EN_SERVICIO"),
                 "titulo": d.titulo, "servicio": d.servicio.nombre if d.servicio else d.categoria.nombre,
                 "lat": float(ubicacion.latitud), "lon": float(ubicacion.longitud),
                 "prestador": perfil.usuario.nombre_completo,
@@ -299,6 +320,7 @@ def api_monitoreo():
     return jsonify(ok=True, points=points,
                    resumen={
                        "publicadas": sum(1 for d in demandas if d.estado in ("PUBLICADA","EN_MATCHING")),
+                       "confirmadas": sum(1 for d in demandas if d.estado == "CONFIRMADA"),
                        "en_proceso": sum(1 for d in demandas if d.estado == "EN_PROCESO"),
                        "concluidas": sum(1 for d in demandas if d.estado == "COMPLETADA"),
                        "canceladas": sum(1 for d in demandas if d.estado == "CANCELADA"),
@@ -362,5 +384,10 @@ def calificar_servicio(demanda_id):
     if perfil:
         total = sum(x.estrellas for x in anteriores) + estrellas
         perfil.puntuacion = round(total / (len(anteriores) + 1), 2)
-    db.session.commit()
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("No se pudo registrar la calificación del contrato %s", contrato.id)
+        return jsonify(ok=False, message="Este servicio ya fue calificado o no se pudo registrar la operación."), 409
     return jsonify(ok=True, message="¡Gracias! Tu calificación fue registrada.")

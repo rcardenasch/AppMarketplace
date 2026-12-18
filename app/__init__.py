@@ -1,5 +1,5 @@
 import click
-from flask import Flask, redirect, url_for, render_template, request, jsonify, session
+from flask import Flask, redirect, url_for, render_template, request, jsonify, session, send_from_directory
 from flask_login import current_user
 from flask_wtf.csrf import CSRFError
 from app.config import Config
@@ -50,6 +50,19 @@ def create_app(config_class=Config):
     app.register_blueprint(ubicacion_bp)
     app.register_blueprint(flujo_bp)
     app.register_blueprint(pagos_bp)
+
+    @app.get("/sw.js")
+    def service_worker():
+        response = send_from_directory(app.static_folder, "sw.js", mimetype="application/javascript")
+        response.headers["Service-Worker-Allowed"] = "/"
+        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        return response
+
+    @app.get("/manifest.webmanifest")
+    def pwa_manifest():
+        response = send_from_directory(app.static_folder, "manifest.webmanifest", mimetype="application/manifest+json")
+        response.headers["Cache-Control"] = "no-cache"
+        return response
 
     @app.get("/")
     def index():

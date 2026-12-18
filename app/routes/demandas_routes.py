@@ -121,11 +121,19 @@ def cancelar_demanda(demanda_id):
         demanda = Demanda.query.filter_by(id=demanda_id, cliente_id=current_user.id).with_for_update().first()
         if not demanda:
             return jsonify(ok=False, message="No se encontró la demanda o no tienes permiso."), 404
-        if demanda.estado not in ("PUBLICADA", "EN_MATCHING", "EN_PROCESO"):
-            return jsonify(ok=False, message="Esta demanda ya está cerrada y no se puede cancelar."), 409
+        if demanda.estado not in ("PUBLICADA", "EN_MATCHING", "CONFIRMADA", "EN_PROCESO"):
+            return jsonify(ok=False, message="Esta solicitud ya está cerrada y no se puede cancelar."), 409
 
         payload = request.get_json(silent=True) or {}
-        motivo = str(payload.get("motivo") or "Cancelada por el cliente").strip()
+        motivos_validos = {"Ya no necesito el servicio", "El proveedor no llegó", "No llegamos a un acuerdo", "Quiero reprogramarlo", "Otro motivo"}
+        motivo = str(payload.get("motivo") or "").strip()
+        detalle = str(payload.get("detalle") or "").strip()
+        if motivo not in motivos_validos:
+            return jsonify(ok=False, message="Selecciona un motivo válido para cancelar."), 400
+        if motivo == "Otro motivo":
+            if len(detalle) < 5:
+                return jsonify(ok=False, message="Describe brevemente el motivo de la cancelación."), 400
+            motivo = "Otro motivo: " + detalle
         aceptado = (Matching.query.filter_by(demanda_id=demanda.id, estado="ACEPTADO")
                     .with_for_update().first())
 
@@ -152,7 +160,7 @@ def cancelar_demanda(demanda_id):
             contrato.fecha_fin = datetime.utcnow()
         demanda.estado = "CANCELADA"
         db.session.commit()
-        return jsonify(ok=True, message="Demanda cancelada correctamente. Se notificó al prestador confirmado." if aceptado else "Demanda cancelada correctamente.")
+        return jsonify(ok=True, message="Servicio cancelado correctamente. Se notificó al prestador confirmado." if aceptado else "Servicio cancelado correctamente.")
     except Exception:
         db.session.rollback()
         current_app.logger.exception("Error al cancelar demanda %s", demanda_id)
@@ -315,7 +323,8 @@ def ver_matches(demanda_id):
         .join(PerfilProfesional, PerfilProfesional.id == Matching.perfil_id)
         .join(Usuario, Usuario.id == PerfilProfesional.usuario_id)
         .filter(Matching.demanda_id == demanda.id)
-        .filter(Matching.estado == "ACEPTADO" if demanda.estado in ("EN_PROCESO", "COMPLETADA") else True)
+        .filter(Matching.estado.notin_(["CANCELADO", "CANCELADO_CLIENTE", "CANCELADO_PRESTADOR"]))
+        .filter(Matching.estado == "ACEPTADO" if demanda.estado in ("CONFIRMADA", "EN_PROCESO", "COMPLETADA") else True)
         .order_by(Matching.score.desc())
         .all()
     )
@@ -360,7 +369,7 @@ def mis_oportunidades():
     query = (db.session.query(Matching, Demanda)
         .join(Demanda, Demanda.id == Matching.demanda_id)
         .filter(Matching.perfil_id == perfil.id,
-            Demanda.estado.in_(["PUBLICADA", "EN_MATCHING", "EN_PROCESO", "COMPLETADA", "CANCELADA"]),
+            Demanda.estado.in_(["PUBLICADA", "EN_MATCHING", "CONFIRMADA", "EN_PROCESO", "COMPLETADA", "CANCELADA"]),
             Matching.estado.in_(["PENDIENTE", "NOTIFICADO", "PROPUESTO", "ACEPTADO", "CANCELADO_PRESTADOR", "CANCELADO_CLIENTE", "CANCELADO"])))
     categoria_id = request.args.get("categoria_id", type=int)
     fecha_desde, fecha_hasta = request.args.get("fecha_desde"), request.args.get("fecha_hasta")
