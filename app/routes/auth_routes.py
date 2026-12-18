@@ -3,8 +3,11 @@ from flask import (
     current_app, session,
 )
 from flask_login import login_user, logout_user, login_required, current_user
+from datetime import datetime
+from sqlalchemy import func
 
-from app.models import Categoria, IdentidadOAuth, Usuario
+from app.models import Categoria, IdentidadOAuth, Usuario, PerfilProfesional, PerfilServicio, Servicio
+from app.extensions.database import db
 from app.services.auth_service import AuthService
 from app.extensions.oauth import oauth
 
@@ -49,7 +52,21 @@ def login():
             login_user(usuario, remember=bool(request.form.get("remember")))
             flash("Bienvenido al marketplace.", "success")
             return redirect(_home_for(usuario))
-    return render_template("auth/login.html")
+    prestadores_destacados = (PerfilProfesional.query
+        .join(Usuario, Usuario.id == PerfilProfesional.usuario_id)
+        .filter(Usuario.activo.is_(True), PerfilProfesional.estado == "ACTIVO",
+                PerfilProfesional.premium_hasta.isnot(None), PerfilProfesional.premium_hasta > datetime.utcnow())
+        .order_by((PerfilProfesional.plan_premium == "PRO").desc(),
+                  PerfilProfesional.puntuacion.desc(), PerfilProfesional.trabajos_completados.desc())
+        .limit(4).all())
+    servicios_destacados = (db.session.query(Servicio, func.count(PerfilServicio.id).label("total"))
+        .join(PerfilServicio, PerfilServicio.servicio_id == Servicio.id)
+        .join(PerfilProfesional, PerfilProfesional.id == PerfilServicio.perfil_id)
+        .filter(Servicio.activo.is_(True), PerfilProfesional.estado == "ACTIVO",
+                PerfilProfesional.premium_hasta.isnot(None), PerfilProfesional.premium_hasta > datetime.utcnow())
+        .group_by(Servicio.id).order_by(func.count(PerfilServicio.id).desc()).limit(5).all())
+    return render_template("auth/login.html", prestadores_destacados=prestadores_destacados,
+                           servicios_destacados=servicios_destacados)
 
 
 @auth_bp.route("/registro", methods=["GET", "POST"])
@@ -86,7 +103,10 @@ def registro():
         except Exception:
             current_app.logger.exception("Error al registrar usuario")
             flash("No fue posible completar el registro.", "danger")
-    return render_template("auth/registro.html", categorias=categorias)
+    rol_inicial = (request.args.get("rol") or "CLIENTE").upper()
+    if rol_inicial not in {"CLIENTE", "PRESTADOR"}:
+        rol_inicial = "CLIENTE"
+    return render_template("auth/registro.html", categorias=categorias, rol_inicial=rol_inicial)
 
 
 @auth_bp.get("/google")

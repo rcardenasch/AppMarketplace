@@ -96,6 +96,23 @@ def mis_solicitudes():
                                     "fecha_hasta": fecha_hasta or ""})
 
 
+@demandas_bp.post("/<int:demanda_id>/actualizar")
+@login_required
+@roles_required("CLIENTE")
+def actualizar_demanda_publicada(demanda_id):
+    payload = request.get_json(silent=True) or {}
+    try:
+        resultado = DemandaService.actualizar_demanda_publicada(
+            demanda_id, cliente_id=current_user.id, datos=payload
+        )
+        return jsonify(ok=True, message="Solicitud actualizada y coincidencias revisadas.", **resultado)
+    except ValueError as exc:
+        return jsonify(ok=False, message=str(exc)), 400
+    except Exception:
+        current_app.logger.exception("Error al actualizar demanda publicada %s", demanda_id)
+        return jsonify(ok=False, message="No se pudo actualizar la solicitud."), 500
+
+
 @demandas_bp.post("/<int:demanda_id>/cancelar")
 @login_required
 @roles_required("CLIENTE")
@@ -312,6 +329,7 @@ def ver_matches(demanda_id):
                                   if len("".join(ch for ch in (usuario.telefono or "") if ch.isdigit())) == 9
                                   else "".join(ch for ch in (usuario.telefono or "") if ch.isdigit())),
             "descripcion": perfil.descripcion,
+            "foto_url": perfil.foto_url,
             "ciudad": perfil.ciudad,
             "distrito": perfil.distrito,
             "puntuacion": float(perfil.puntuacion or 0),
@@ -327,7 +345,7 @@ def ver_matches(demanda_id):
     contrato = Contrato.query.filter_by(demanda_id=demanda.id).first()
     calificacion = Calificacion.query.filter_by(contrato_id=contrato.id).first() if contrato else None
     return render_template("demandas/resultado.html", demanda=demanda, matches=candidatos,
-                           calificacion=calificacion)
+                           calificacion=calificacion, contrato=contrato)
 
 
 @demandas_bp.get("/mis-oportunidades")

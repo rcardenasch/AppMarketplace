@@ -16,6 +16,28 @@
         <div><i class="bi bi-geo-alt"></i><span>Servicios cerca de tu ubicación</span></div>
         <div><i class="bi bi-lightning-charge"></i><span>Solicitudes simples y seguimiento</span></div>
       </div>
+      {% if prestadores_destacados or servicios_destacados %}
+      <section class="login-premium-showcase mt-4" aria-label="Prestadores y servicios destacados">
+        <div class="d-flex align-items-center justify-content-between mb-2">
+          <span class="premium-showcase-label"><i class="bi bi-gem me-1"></i> Destacados Premium</span>
+          <span class="small text-white-50">Publicidad para miembros Premium</span>
+        </div>
+        {% if prestadores_destacados %}
+        <div class="premium-provider-strip">
+          {% for perfil in prestadores_destacados %}
+          <div class="premium-provider-mini">
+            <img src="{{ perfil.foto_url or url_for('static', filename='img/avatar-default.svg') }}" alt="">
+            <span><strong>{{ perfil.usuario.nombre_completo }}</strong><small>{{ perfil.plan_premium or 'Premium' }} · {{ perfil.ciudad }} · {{ '%.1f'|format(perfil.puntuacion or 0) }} ★</small></span>
+            <i class="bi bi-gem"></i>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+        {% if servicios_destacados %}
+        <div class="premium-service-tags mt-2">{% for servicio, total in servicios_destacados %}<span>{{ servicio.nombre }}</span>{% endfor %}</div>
+        {% endif %}
+      </section>
+      {% endif %}
     </div>
     <div class="auth-story-footer"><span class="auth-pulse"></span> Conectando talento local con nuevas oportunidades</div>
   </section>
@@ -25,6 +47,15 @@
       <div><span class="auth-form-eyebrow">TU ESPACIO DIGITAL</span><h2 class="fw-bold mt-1 mb-1">Bienvenido</h2><p class="text-secondary mb-0">Ingresa para continuar</p></div>
       <button class="btn btn-light theme-toggle-auth" type="button" data-theme-toggle aria-label="Cambiar tema"><i class="bi bi-moon-stars"></i></button>
     </div>
+    {% if prestadores_destacados or servicios_destacados %}
+    <section class="login-premium-mobile mb-3">
+      <div class="d-flex align-items-center justify-content-between mb-2"><strong><i class="bi bi-gem text-warning me-1"></i> Prestadores Premium</strong><small class="text-secondary">Destacados</small></div>
+      {% for perfil in prestadores_destacados[:2] %}
+      <div class="d-flex align-items-center gap-2 py-1"><img src="{{ perfil.foto_url or url_for('static', filename='img/avatar-default.svg') }}" alt="" class="premium-mobile-avatar"><span class="small flex-grow-1"><strong>{{ perfil.usuario.nombre_completo }}</strong><span class="d-block text-secondary">{{ perfil.plan_premium or 'Premium' }} · {{ perfil.ciudad }}</span></span><i class="bi bi-gem text-warning"></i></div>
+      {% endfor %}
+      {% if servicios_destacados %}<div class="premium-service-tags mt-2">{% for servicio, total in servicios_destacados[:4] %}<span>{{ servicio.nombre }}</span>{% endfor %}</div>{% endif %}
+    </section>
+    {% endif %}
     <form method="post">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="mb-3"><label class="form-label fw-semibold">Correo electrónico</label>
@@ -39,11 +70,17 @@
       <button class="btn btn-primary btn-lg w-100 auth-submit">Ingresar <i class="bi bi-arrow-right ms-1"></i></button>
     </form>
     <div class="auth-divider"><span>O continúa con</span></div>
-    <div class="mb-2"><label class="form-label small fw-semibold" for="googleRol">Si eres nuevo, elige tu tipo de cuenta</label>
-      <select class="form-select" id="googleRol"><option value="CLIENTE">Quiero contratar servicios</option><option value="PRESTADOR">Quiero ofrecer mis servicios</option></select>
+    <div class="account-type-panel mb-3">
+      <div class="account-type-heading"><i class="bi bi-person-plus-fill"></i><span><strong>¿Eres nuevo?</strong><small>Primero elige qué deseas hacer en la plataforma.</small></span></div>
+      <div class="account-type-options">
+        <a class="account-type-option active" data-role-link="CLIENTE" href="{{ url_for('auth.registro', rol='CLIENTE') }}"><i class="bi bi-search"></i><span><strong>Quiero contratar</strong><small>Buscar un servicio</small></span><i class="bi bi-arrow-right"></i></a>
+        <a class="account-type-option" data-role-link="PRESTADOR" href="{{ url_for('auth.registro', rol='PRESTADOR') }}"><i class="bi bi-tools"></i><span><strong>Quiero ofrecer</strong><small>Conseguir clientes</small></span><i class="bi bi-arrow-right"></i></a>
+      </div>
+      <div class="small text-secondary mt-2">También puedes registrarte con Google:</div>
+      <select class="form-select form-select-sm mt-1" id="googleRol" aria-label="Tipo de cuenta para Google"><option value="CLIENTE">Cuenta de cliente</option><option value="PRESTADOR">Cuenta de prestador</option></select>
     </div>
     <a id="googleLogin" href="{{ url_for('auth.google_login', rol='CLIENTE') }}" class="btn btn-google w-100"><i class="bi bi-google me-2"></i>Continuar con Google</a>
-    <p class="text-center mt-4 mb-0 small text-secondary">¿No tienes cuenta? <a class="fw-bold" href="{{ url_for('auth.registro') }}">Crea tu cuenta</a></p>
+    <p class="text-center mt-3 mb-0 small text-secondary">¿Ya tienes cuenta? Ingresa arriba con tu correo y contraseña.</p>
     <div class="auth-security-note"><i class="bi bi-shield-lock me-1"></i> Tu información está protegida</div>
   </section>
 </div>
@@ -55,6 +92,7 @@
   const link = document.getElementById("googleLogin");
   if (rol && link) rol.addEventListener("change", () => {
     link.href = "{{ url_for('auth.google_login') }}?rol=" + encodeURIComponent(rol.value);
+    document.querySelectorAll('[data-role-link]').forEach(a => a.classList.toggle('active', a.dataset.roleLink === rol.value));
   });
 
   const password = document.getElementById('loginPassword');

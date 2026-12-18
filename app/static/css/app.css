@@ -768,3 +768,66 @@ html[data-theme="dark"] .chat-messages { background:#151e30; }
 .cert-manager > summary::-webkit-details-marker { display:none; }
 .cert-manager > summary::after { content:'+'; margin-left:8px; font-size:1.25rem; color:var(--bs-primary); }
 .cert-manager[open] > summary::after { content:'−'; }
+
+/* Perfil profesional: fotografía y selección animada de servicios */
+.profile-photo-preview{width:92px;height:92px;border-radius:50%;object-fit:cover;border:3px solid #e4eaff;box-shadow:0 5px 18px rgba(30,55,120,.12);background:#eef2ff}
+.service-selected-zone{min-height:68px;background:linear-gradient(135deg,rgba(55,91,190,.035),rgba(8,126,139,.04))}
+.service-chip{display:inline-flex;align-items:center;gap:8px;border:1px solid #c9d8ff;background:#edf3ff;color:#203d86;border-radius:999px;padding:6px 8px 6px 12px;font-size:.78rem;box-shadow:0 2px 7px rgba(25,55,120,.06)}
+.service-chip-remove{border:0;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:#fff;color:#b42335;font-size:.65rem}
+.service-chip-remove:hover{background:#ffe5e8}
+.service-flight-ghost{position:fixed;z-index:2000;pointer-events:none;margin:0;display:flex;align-items:center;justify-content:center;border-radius:999px;padding:7px 12px;background:#3156b8;color:#fff;font-size:.75rem;box-shadow:0 10px 30px rgba(30,55,120,.25);white-space:nowrap}
+@media(prefers-reduced-motion:reduce){.service-flight-ghost{display:none}}
+
+@media(max-width:991.98px){
+ .mobile-bottom-nav{left:10px;right:10px;bottom:calc(9px + env(safe-area-inset-bottom));border:1px solid rgba(130,145,175,.28);border-radius:18px;background:rgba(248,250,255,.82);backdrop-filter:blur(16px) saturate(1.4);-webkit-backdrop-filter:blur(16px) saturate(1.4);box-shadow:0 8px 28px rgba(20,35,75,.18);z-index:1020}
+ body.has-mobile-nav main{padding-bottom:105px!important}
+ .mobile-nav-logout{display:flex;flex:1;min-width:0}
+ .mobile-nav-logout button{border:0;background:transparent;color:#b42335;width:100%;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;padding:4px 1px}
+ .mobile-nav-logout i{font-size:19px}
+ body.sidebar-mobile-open .mobile-bottom-nav{opacity:.25;pointer-events:none}
+}
+
+/* Registro claro por tipo de cuenta */
+.register-role-cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.register-role-card{display:flex;flex-direction:column;align-items:flex-start;gap:5px;text-align:left;border:1px solid var(--bs-border-color);border-radius:14px;background:var(--bs-body-bg);padding:14px;color:var(--bs-body-color);transition:.18s}
+.register-role-card i{font-size:1.35rem;color:#3656b4}
+.register-role-card strong{font-size:.9rem}
+.register-role-card small{font-size:.72rem;color:var(--bs-secondary-color)}
+.register-role-card.active{border-color:#4569ce;background:rgba(69,105,206,.08);box-shadow:0 0 0 2px rgba(69,105,206,.12)}
+/* Selección visible de cuenta y escaparate premium del login */
+.account-type-panel{border:1px solid rgba(83,111,184,.25);border-radius:16px;padding:13px;background:linear-gradient(145deg,rgba(69,105,206,.07),rgba(8,126,139,.04))}
+.account-type-heading{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.account-type-heading>i{width:38px;height:38px;display:grid;place-items:center;border-radius:12px;background:#e6edff;color:#3156b8;font-size:1.2rem}
+.account-type-heading strong,.account-type-heading small{display:block}
+.account-type-heading small{font-size:.72rem;color:var(--bs-secondary-color)}
+.account-type-options{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.account-type-option{display:flex;align-items:center;gap:8px;padding:10px;border:1px solid var(--bs-border-color);border-radius:12px;text-decoration:none;color:var(--bs-body-color);background:var(--bs-body-bg);min-width:0}
+.account-type-option>i:first-child{font-size:1.2rem;color:#3656b4}
+.account-type-option>i:last-child{margin-left:auto;color:var(--bs-secondary-color)}
+.account-type-option strong,.account-type-option small{display:block}
+.account-type-option strong{font-size:.76rem}
+.account-type-option small{font-size:.66rem;color:var(--bs-secondary-color)}
+.account-type-option.active{border-color:#5979d2;box-shadow:0 0 0 2px rgba(69,105,206,.1)}
+.login-premium-showcase{border:1px solid rgba(255,255,255,.22);border-radius:16px;padding:13px;background:linear-gradient(120deg,rgba(19,32,77,.78),rgba(28,70,121,.7));backdrop-filter:blur(12px)}
+.premium-showcase-label{font-size:.78rem;font-weight:800;color:#ffe6a4;letter-spacing:.02em}
+.premium-provider-strip{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.premium-provider-mini{display:flex;align-items:center;gap:8px;min-width:0;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.09);border-radius:11px;padding:7px}
+.premium-provider-mini img{width:34px;height:34px;object-fit:cover;border-radius:50%;border:1px solid rgba(255,255,255,.45)}
+.premium-provider-mini span{min-width:0;flex:1}
+.premium-provider-mini strong,.premium-provider-mini small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.premium-provider-mini strong{font-size:.7rem;color:white}
+.premium-provider-mini small{font-size:.62rem;color:rgba(255,255,255,.72)}
+.premium-provider-mini>i{color:#ffdf86;font-size:.8rem}
+.premium-service-tags{display:flex;gap:6px;flex-wrap:wrap}
+.premium-service-tags span{font-size:.65rem;color:#fff;background:rgba(255,255,255,.12);padding:4px 8px;border-radius:99px}
+.sidebar-avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+@media(max-width:480px){.register-role-cards,.account-type-options,.premium-provider-strip{grid-template-columns:1fr}.login-premium-showcase{padding:10px}}
+
+.provider-result-avatar{width:54px;height:54px;object-fit:cover;border-radius:50%;border:2px solid #e5ebfb;flex:none}
+
+html[data-theme="dark"] .mobile-bottom-nav{background:rgba(20,29,45,.82);border-color:rgba(160,175,205,.25)}
+
+.login-premium-mobile{display:none;border:1px solid rgba(83,111,184,.2);border-radius:14px;padding:10px;background:linear-gradient(120deg,rgba(69,105,206,.07),rgba(8,126,139,.04))}
+.login-premium-mobile>div strong{font-size:.8rem}
+.premium-mobile-avatar{width:34px;height:34px;object-fit:cover;border-radius:50%;border:1px solid #dbe4ff}
+@media(max-width:767.98px){.login-premium-mobile{display:block}}

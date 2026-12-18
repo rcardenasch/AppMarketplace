@@ -27,6 +27,9 @@ class PerfilProfesional(db.Model):
         db.Integer,
         default=0
     )
+    foto_url = db.Column(db.String(255), nullable=True)
+    premium_hasta = db.Column(db.DateTime, nullable=True, index=True)
+    plan_premium = db.Column(db.String(20), nullable=True)
 
     certificado = db.Column(
         db.Boolean,

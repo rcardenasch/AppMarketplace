@@ -30,7 +30,7 @@
     <button class="sidebar-collapse-btn" type="button" data-sidebar-toggle aria-label="Contraer menú"><i class="bi bi-layout-sidebar-inset"></i></button>
   </div>
   <div class="sidebar-user">
-    <div class="sidebar-avatar"><i class="bi bi-person-fill"></i></div>
+    <div class="sidebar-avatar">{% if current_user.perfil_profesional and current_user.perfil_profesional.foto_url %}<img src="{{ current_user.perfil_profesional.foto_url }}" alt="Foto de perfil">{% else %}<i class="bi bi-person-fill"></i>{% endif %}</div>
     <div class="sidebar-user-info"><strong>{{ current_user.nombre_completo }}</strong><small>{{ 'Administrador' if current_user.has_role('ADMIN') else ('Prestador' if rol_activo == 'PRESTADOR' else 'Cliente') }}</small></div>
   </div>
   <nav class="sidebar-links" aria-label="Navegación principal">
@@ -46,10 +46,12 @@
       <a class="sidebar-link {{ 'active' if request.endpoint == 'prestadores.mi_perfil' else '' }}" href="{{ url_for('prestadores.mi_perfil') }}"><i class="bi bi-person-badge"></i><span>Mi perfil</span></a>
       <a class="sidebar-link {{ 'active' if request.endpoint == 'ubicacion.mi_ubicacion' else '' }}" href="{{ url_for('ubicacion.mi_ubicacion') }}"><i class="bi bi-geo-alt"></i><span>Mi ubicación</span></a>
       <a class="sidebar-link {{ 'active' if request.endpoint == 'demandas.mis_oportunidades' else '' }}" href="{{ url_for('demandas.mis_oportunidades') }}"><i class="bi bi-briefcase"></i><span>Mis oportunidades</span></a>
+      <a class="sidebar-link {{ 'active' if request.endpoint.startswith('pagos.') else '' }}" href="{{ url_for('pagos.planes') }}"><i class="bi bi-gem"></i><span>Plan Premium</span></a>
     {% else %}
       <a class="sidebar-link {{ 'active' if request.endpoint == 'demandas.nueva_demanda' else '' }}" href="{{ url_for('demandas.nueva_demanda') }}"><i class="bi bi-plus-circle"></i><span>Solicitar servicio</span></a>
       <a class="sidebar-link {{ 'active' if request.endpoint == 'demandas.mis_solicitudes' else '' }}" href="{{ url_for('demandas.mis_solicitudes') }}"><i class="bi bi-clipboard-check"></i><span>Mis solicitudes</span></a>
       <a class="sidebar-link {{ 'active' if request.endpoint == 'demandas.mapa_cerca' else '' }}" href="{{ url_for('demandas.mapa_cerca') }}"><i class="bi bi-map"></i><span>Cerca de mí</span></a>
+      <a class="sidebar-link {{ 'active' if request.endpoint.startswith('pagos.') else '' }}" href="{{ url_for('pagos.planes') }}"><i class="bi bi-credit-card"></i><span>Mis pagos</span></a>
     {% endif %}
   </nav>
   <div class="sidebar-footer">
@@ -78,15 +80,18 @@
   {% elif rol_activo == 'PRESTADOR' %}
     <a class="mobile-nav-item {{ 'active' if request.endpoint == 'prestadores.mi_perfil' else '' }}" href="{{ url_for('prestadores.mi_perfil') }}"><i class="bi bi-person"></i><span>Perfil</span></a>
     <a class="mobile-nav-item {{ 'active' if request.endpoint == 'demandas.mis_oportunidades' else '' }}" href="{{ url_for('demandas.mis_oportunidades') }}"><i class="bi bi-briefcase"></i><span>Ofertas</span></a>
+    <a class="mobile-nav-item {{ 'active' if request.endpoint.startswith('pagos.') else '' }}" href="{{ url_for('pagos.planes') }}"><i class="bi bi-gem"></i><span>Premium</span></a>
     <a class="mobile-nav-item {{ 'active' if request.endpoint == 'ubicacion.mi_ubicacion' else '' }}" href="{{ url_for('ubicacion.mi_ubicacion') }}"><i class="bi bi-geo-alt"></i><span>Ubicación</span></a>
-    <button class="mobile-nav-item" type="button" data-theme-toggle><i class="bi bi-moon-stars"></i><span>Tema</span></button>
   {% else %}
     <a class="mobile-nav-item {{ 'active' if request.endpoint == 'demandas.nueva_demanda' else '' }}" href="{{ url_for('demandas.nueva_demanda') }}"><i class="bi bi-plus-circle"></i><span>Solicitar</span></a>
     <a class="mobile-nav-item {{ 'active' if request.endpoint == 'demandas.mis_solicitudes' else '' }}" href="{{ url_for('demandas.mis_solicitudes') }}"><i class="bi bi-clipboard-check"></i><span>Solicitudes</span></a>
     <a class="mobile-nav-item {{ 'active' if request.endpoint == 'demandas.mapa_cerca' else '' }}" href="{{ url_for('demandas.mapa_cerca') }}"><i class="bi bi-map"></i><span>Cerca</span></a>
-    <a class="mobile-nav-item" href="{{ url_for('auth.gestionar_roles') }}"><i class="bi bi-person-gear"></i><span>Cuenta</span></a>
-    <button class="mobile-nav-item" type="button" data-theme-toggle><i class="bi bi-moon-stars"></i><span>Tema</span></button>
+    <a class="mobile-nav-item {{ 'active' if request.endpoint.startswith('pagos.') else '' }}" href="{{ url_for('pagos.planes') }}"><i class="bi bi-credit-card"></i><span>Pagos</span></a>
   {% endif %}
+  <form method="post" action="{{ url_for('auth.logout') }}" class="mobile-nav-logout">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" aria-label="Cerrar sesión" title="Cerrar sesión"><i class="bi bi-box-arrow-right"></i><span>Salir</span></button>
+  </form>
 </nav>
 {% endif %}
 <main class="{% block main_class %}container-fluid px-3 px-lg-4 py-4{% endblock %}">

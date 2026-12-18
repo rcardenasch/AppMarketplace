@@ -9,7 +9,17 @@
   <div class="col-xl-7">
     <div class="panel-card">
       <h5 class="fw-bold mb-3">Información profesional</h5>
-      <form id="perfilForm">
+      <form id="perfilForm" enctype="multipart/form-data">
+        <div class="profile-photo-editor mb-3 d-flex align-items-center gap-3">
+          <img id="fotoPerfilPreview" class="profile-photo-preview" src="{{ perfil.foto_url or url_for('static', filename='img/avatar-default.svg') }}" alt="Foto del prestador">
+          <div class="flex-grow-1">
+            <label class="form-label fw-semibold" for="fotoPerfil">Foto del prestador</label>
+            <input class="form-control form-control-sm" type="file" id="fotoPerfil" name="foto" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
+            <small class="text-secondary">JPG, PNG o WEBP. Usa una foto clara para generar confianza.</small>
+            {% if perfil.foto_url %}<button class="btn btn-link btn-sm text-danger p-0 d-block mt-1" type="button" id="quitarFoto">Quitar foto</button>{% endif %}
+            <input type="hidden" name="quitar_foto" id="quitarFotoInput" value="0">
+          </div>
+        </div>
         <div class="row g-3">
           <div class="col-12"><label class="form-label">Descripción profesional</label><textarea class="form-control" name="descripcion" rows="4" required minlength="20">{{ perfil.descripcion }}</textarea></div>
           <div class="col-md-4"><label class="form-label">Años de experiencia</label><input class="form-control" type="number" min="0" max="60" name="experiencia_anios" value="{{ perfil.experiencia_anios }}"></div>
@@ -49,7 +59,8 @@
               <label class="form-label fw-semibold mb-0">Servicios que realizas</label>
               <span class="badge text-bg-primary" id="contador-servicios">{{ servicios_seleccionados|length }} seleccionados</span>
             </div>
-            <div id="servicios-seleccionados" class="border rounded-3 p-3">
+            <div class="service-flow-hint small text-secondary mb-2"><i class="bi bi-arrow-down-right-circle me-1"></i>Elige una recomendación: viajará a tu lista de servicios. Puedes quitarla cuando quieras.</div>
+            <div id="servicios-seleccionados" class="border rounded-3 p-3 service-selected-zone">
               {% for relacion in perfil.servicios_asociados if relacion.servicio and relacion.servicio.activo %}
                 <span class="badge rounded-pill text-bg-light text-dark border me-1 mb-1">
                   {{ relacion.servicio.categoria.nombre }} · {{ relacion.servicio.nombre }}
@@ -67,6 +78,12 @@
     </div>
   </div>
   <div class="col-xl-5">
+    <div class="panel-card mb-3 premium-profile-card">
+      <div class="d-flex justify-content-between align-items-center"><div><span class="eyebrow">VISIBILIDAD</span><h5 class="fw-bold mb-1"><i class="bi bi-gem text-warning me-1"></i>Plan Premium</h5></div><span class="badge {{ 'text-bg-success' if perfil.premium_hasta and perfil.premium_hasta > now else 'text-bg-secondary' }}">{{ 'Activo' if perfil.premium_hasta and perfil.premium_hasta > now else 'Gratis' }}</span></div>
+      <p class="small text-secondary mt-2">Los perfiles Premium pueden aparecer en el escaparate de destacados del inicio mientras la suscripción esté vigente.</p>
+      {% if perfil.premium_hasta and perfil.premium_hasta > now %}<small class="text-success">{{ perfil.plan_premium or 'Premium' }} · Vigente hasta {{ perfil.premium_hasta.strftime('%d/%m/%Y') }}</small>{% endif %}
+      <a class="btn btn-outline-primary btn-sm w-100 mt-2" href="{{ url_for('pagos.planes') }}"><i class="bi bi-gem me-1"></i>Ver planes</a>
+    </div>
     <div class="panel-card mb-3">
       <div class="quality-icon mb-3"><i class="bi bi-patch-check"></i></div>
       <h5 class="fw-bold">Estado de certificación</h5>
@@ -159,8 +176,15 @@
     } else {
       selected.forEach(item => {
         const chip = document.createElement('span');
-        chip.className = 'badge rounded-pill text-bg-success me-1 mb-1';
-        chip.textContent = `✓ ${item.categoria} · ${item.nombre}`;
+        chip.className = 'service-chip me-1 mb-1';
+        const label = document.createElement('span');
+        label.textContent = `✓ ${item.categoria} · ${item.nombre}`;
+        const remove = document.createElement('button');
+        remove.type = 'button'; remove.className = 'service-chip-remove';
+        remove.innerHTML = '<i class="bi bi-x-lg"></i>';
+        remove.title = 'Quitar este servicio'; remove.setAttribute('aria-label', `Quitar ${item.nombre}`);
+        remove.addEventListener('click', () => toggleService(item, remove));
+        chip.append(label, remove);
         selectedContainer.appendChild(chip);
         const hidden = document.createElement('input');
         hidden.type = 'hidden'; hidden.name = 'servicio_ids'; hidden.value = item.id;
@@ -172,10 +196,23 @@
     validarServiciosPerfil();
   }
 
-  function toggleService(service) {
+  function animateToSelected(source) {
+    if (!source || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const target = selectedContainer.getBoundingClientRect();
+    const from = source.getBoundingClientRect();
+    const ghost = source.cloneNode(true);
+    ghost.classList.add('service-flight-ghost');
+    Object.assign(ghost.style, {left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px`});
+    document.body.appendChild(ghost);
+    const dx = target.left + Math.min(target.width * .35, 120) - from.left;
+    const dy = target.top + 18 - from.top;
+    ghost.animate([{transform:'translate(0,0) scale(1)',opacity:1},{transform:`translate(${dx}px,${dy}px) scale(.65)`,opacity:.12}], {duration:560,easing:'cubic-bezier(.2,.75,.25,1)'}).onfinish = () => ghost.remove();
+  }
+
+  function toggleService(service, source) {
     const id = Number(service.id);
     if (selected.has(id)) selected.delete(id);
-    else selected.set(id, {id, nombre:service.nombre, categoria:service.categoria});
+    else { selected.set(id, {id, nombre:service.nombre, categoria:service.categoria}); animateToSelected(source); }
     renderSelected();
   }
 
@@ -202,7 +239,7 @@
         id: item.servicio_id,
         categoria: item.categoria || 'General',
         nombre: item.servicio || 'Servicio'
-      }));
+      }, button));
       suggestionsContainer.appendChild(button);
     });
     syncSuggestionButtons();
@@ -251,19 +288,12 @@
     const save = form.querySelector('button[type="submit"],button:not([type])');
     if (save.disabled) return;
     save.disabled = true;
-    const payload = {
-      descripcion: form.descripcion.value,
-      experiencia_anios: form.experiencia_anios.value,
-      ciudad: form.ciudad.value,
-      departamento: form.departamento.value,
-      provincia: form.provincia.value,
-      distrito: form.distrito.value,
-      servicio_ids: [...selected.keys()],
-      categoria_ids: [...form.querySelectorAll('[name="categoria_ids"]:checked')].map(input => Number(input.value))
-    };
+    const payload = new FormData(form);
+    payload.delete('servicio_ids');
+    selected.forEach(item => payload.append('servicio_ids', item.id));
     try {
       const {response, data} = await apiFetch('{{ url_for("prestadores.actualizar_mi_perfil") }}', {
-        method:'POST', body:JSON.stringify(payload)
+        method:'POST', body:payload
       });
       if (!response.ok || !data.ok) throw new Error(data.message || 'No se pudo actualizar el perfil.');
       await showAlert('success', data.message);
@@ -274,6 +304,21 @@
     }
   });
   renderSelected();
+  const photoInput = document.getElementById('fotoPerfil');
+  const photoPreview = document.getElementById('fotoPerfilPreview');
+  photoInput?.addEventListener('change', () => {
+    const file = photoInput.files?.[0];
+    if (!file) return;
+    if (!['image/jpeg','image/png','image/webp'].includes(file.type)) { photoInput.value=''; return showAlert('warning','Selecciona una imagen JPG, PNG o WEBP.'); }
+    photoPreview.src = URL.createObjectURL(file);
+    document.getElementById('quitarFotoInput').value = '0';
+  });
+  document.getElementById('quitarFoto')?.addEventListener('click', () => {
+    document.getElementById('quitarFotoInput').value = '1';
+    photoPreview.src = '{{ url_for("static", filename="img/avatar-default.svg") }}';
+    photoInput.value = '';
+    document.getElementById('quitarFoto').remove();
+  });
 })();
 document.getElementById('certificacionForm').addEventListener('submit', async e => {
   e.preventDefault();

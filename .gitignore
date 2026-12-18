@@ -1,2 +1,10 @@
 .env
+private_uploads/
+app/static/uploads/perfiles/*
+!app/static/uploads/perfiles/.gitkeep
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
 

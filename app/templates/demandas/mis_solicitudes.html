@@ -17,6 +17,7 @@
 <td class="small">{{ demanda.distrito }}, {{ demanda.ciudad }}</td><td><span class="badge text-bg-light border text-dark">{{ total }}</span></td>
 <td><span class="badge {% if demanda.estado == 'PUBLICADA' %}text-bg-success{% elif demanda.estado == 'EN_MATCHING' %}text-bg-info{% elif demanda.estado == 'EN_PROCESO' %}text-bg-primary{% elif demanda.estado == 'CANCELADA' %}text-bg-danger{% elif demanda.estado == 'COMPLETADA' %}text-bg-secondary{% else %}text-bg-light text-dark{% endif %}">{{ demanda.estado|replace('_',' ')|title }}</span></td>
 <td><div class="d-flex justify-content-end gap-1">
+{% if demanda.estado == 'PUBLICADA' %}<button class="btn btn-sm btn-outline-warning icon-action btn-editar-demanda" type="button" data-demanda-id="{{ demanda.id }}" data-titulo="{{ demanda.titulo|e }}" data-descripcion="{{ demanda.descripcion|e }}" data-bs-toggle="tooltip" title="Actualizar solicitud" aria-label="Actualizar solicitud"><i class="bi bi-pencil-square"></i></button>{% endif %}
 {% if demanda.estado in ['PUBLICADA','EN_MATCHING'] %}<button class="btn btn-sm btn-outline-secondary icon-action btn-rebuscar" type="button" data-demanda-id="{{ demanda.id }}" data-bs-toggle="tooltip" title="Buscar prestadores nuevamente" aria-label="Buscar nuevamente"><i class="bi bi-arrow-repeat"></i></button>{% endif %}
 <a class="btn btn-sm btn-outline-primary icon-action" href="{{ url_for('demandas.ver_matches', demanda_id=demanda.id) }}" data-bs-toggle="tooltip" title="Ver detalle y prestadores" aria-label="Ver detalle"><i class="bi bi-eye"></i></a>
 {% if demanda.estado in ['PUBLICADA','EN_MATCHING','EN_PROCESO'] %}<button class="btn btn-sm btn-outline-danger icon-action btn-cancel-demand" type="button" data-demanda-id="{{ demanda.id }}" data-bs-toggle="tooltip" title="Cancelar solicitud" aria-label="Cancelar demanda"><i class="bi bi-x-circle"></i></button>{% endif %}
@@ -26,6 +27,43 @@
 {% endblock %}
 {% block scripts %}
 <script>
+
+document.querySelectorAll('.btn-editar-demanda').forEach(button => {
+  button.addEventListener('click', async () => {
+    const result = await Swal.fire({
+      title: 'Actualizar solicitud',
+      html: '<input id="editTitulo" class="swal2-input" maxlength="200"><textarea id="editDescripcion" class="swal2-textarea" placeholder="Describe lo que necesitas"></textarea>',
+      didOpen: () => {
+        document.getElementById('editTitulo').value = button.dataset.titulo || '';
+        document.getElementById('editDescripcion').value = button.dataset.descripcion || '';
+      },
+      focusConfirm: false, showCancelButton: true,
+      confirmButtonText: 'Guardar cambios', cancelButtonText: 'Volver',
+      preConfirm: () => {
+        const titulo = document.getElementById('editTitulo').value.trim();
+        const descripcion = document.getElementById('editDescripcion').value.trim();
+        if (titulo.length < 5 || descripcion.length < 10) {
+          Swal.showValidationMessage('Completa un título y una descripción de al menos 10 caracteres.');
+          return false;
+        }
+        return {titulo, descripcion};
+      }
+    });
+    if (!result.isConfirmed) return;
+    button.disabled = true;
+    try {
+      const {response,data} = await apiFetch(`/demandas/${button.dataset.demandaId}/actualizar`, {
+        method:'POST', body:JSON.stringify(result.value)
+      });
+      if (!response.ok || !data.ok) throw new Error(data.message || 'No se pudo actualizar.');
+      await showAlert('success', data.message);
+      location.reload();
+    } catch(error) {
+      await showAlert('error', error.message);
+      button.disabled = false;
+    }
+  });
+});
 
 document.querySelectorAll('.btn-cancel-demand').forEach(button => {
   button.addEventListener('click', async () => {

@@ -38,6 +38,7 @@ def create_app(config_class=Config):
     from app.routes.demandas_routes import demandas_bp
     from app.routes.ubicacion_routes import ubicacion_bp
     from app.routes.flujo_routes import flujo_bp
+    from app.routes.pagos_routes import pagos_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(admin_bp)
@@ -48,6 +49,7 @@ def create_app(config_class=Config):
     app.register_blueprint(demandas_bp)
     app.register_blueprint(ubicacion_bp)
     app.register_blueprint(flujo_bp)
+    app.register_blueprint(pagos_bp)
 
     @app.get("/")
     def index():

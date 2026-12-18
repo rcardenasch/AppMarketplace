@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Planes y pagos | AppMarketplace{% endblock %}
+{% block content %}
+<div class="container py-3">
+  <div class="page-heading"><div><span class="eyebrow">PAGOS Y BENEFICIOS</span><h2>Planes AppMarketplace</h2><p class="text-secondary mb-0">Pagos procesados de forma segura por Mercado Pago.</p></div></div>
+  {% if current_user.has_role('PRESTADOR') %}
+  <div class="row g-3 mb-4">
+    <div class="col-md-6"><div class="panel-card h-100">
+      <span class="badge text-bg-primary mb-2">Plan Profesional</span><h3>S/ 29 <small class="fs-6 text-secondary">/ 30 días</small></h3>
+      <p class="text-secondary small">Más exposición y acceso a herramientas profesionales.</p>
+      <button class="btn btn-outline-primary w-100 btn-premium" data-plan="PROFESIONAL">Elegir Profesional</button>
+    </div></div>
+    <div class="col-md-6"><div class="panel-card h-100 border border-warning">
+      <span class="badge text-bg-warning mb-2">Plan Pro</span><h3>S/ 59 <small class="fs-6 text-secondary">/ 30 días</small></h3>
+      <p class="text-secondary small">Mayor visibilidad y presencia destacada en el escaparate de inicio.</p>
+      <button class="btn btn-primary w-100 btn-premium" data-plan="PRO">Elegir Pro</button>
+    </div></div>
+  </div>
+  <div class="alert alert-info small"><i class="bi bi-info-circle me-1"></i>La suscripción se activa únicamente cuando Mercado Pago confirma el pago. La renovación es manual; no se realiza un débito automático.</div>
+  {% endif %}
+  {% if current_user.has_role('CLIENTE') %}
+  <div class="panel-card">
+    <h5 class="fw-bold">Servicios pendientes de pago</h5>
+    {% if contratos %}
+      <div class="table-responsive"><table class="table align-middle"><thead><tr><th>Servicio</th><th>Prestador</th><th>Importe</th><th></th></tr></thead><tbody>
+      {% for contrato in contratos %}
+        <tr><td>{{ contrato.demanda.titulo }}</td><td>{{ contrato.prestador.nombre_completo }}</td><td class="fw-semibold">S/ {{ '%.2f'|format(contrato.monto) }}</td><td class="text-end"><button class="btn btn-sm btn-primary btn-pagar-servicio" data-contrato-id="{{ contrato.id }}"><i class="bi bi-credit-card me-1"></i>Pagar</button></td></tr>
+      {% endfor %}
+      </tbody></table></div>
+    {% else %}<p class="text-secondary mb-0">No tienes contratos con importes pendientes de pago.</p>{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function iniciarPago(payload, button) {
+  const original = button.innerHTML; button.disabled = true;
+  button.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+  try {
+    const {response,data} = await apiFetch('{{ url_for("pagos.crear_preferencia") }}', {method:'POST',body:JSON.stringify(payload)});
+    if (!response.ok || !data.ok || !data.checkout_url) throw new Error(data.message || 'No se pudo iniciar el pago.');
+    window.location.href = data.checkout_url;
+  } catch(error) { await showAlert('error', error.message); button.disabled=false; button.innerHTML=original; }
+}
+document.querySelectorAll('.btn-premium').forEach(button => button.addEventListener('click', () => iniciarPago({tipo:'PREMIUM',plan:button.dataset.plan},button)));
+document.querySelectorAll('.btn-pagar-servicio').forEach(button => button.addEventListener('click', () => iniciarPago({tipo:'SERVICIO',contrato_id:button.dataset.contratoId},button)));
+</script>
+{% endblock %}

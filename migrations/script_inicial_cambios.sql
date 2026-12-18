@@ -1945,6 +1945,39 @@ CREATE INDEX IF NOT EXISTS ix_eventos_destinatario_no_leido
 CREATE INDEX IF NOT EXISTS ix_calificaciones_prestador
     ON calificaciones (prestador_id, created_at DESC);
 
+--
+-- Ejecutar una sola vez en PostgreSQL después de realizar backup.
+ALTER TABLE contratos
+    ADD COLUMN IF NOT EXISTS pagado BOOLEAN NOT NULL DEFAULT FALSE;
+
+ALTER TABLE perfil_profesional
+    ADD COLUMN IF NOT EXISTS foto_url VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS premium_hasta TIMESTAMP WITHOUT TIME ZONE,
+    ADD COLUMN IF NOT EXISTS plan_premium VARCHAR(20);
+
+CREATE INDEX IF NOT EXISTS ix_perfil_profesional_premium_hasta
+    ON perfil_profesional (premium_hasta);
+
+CREATE TABLE IF NOT EXISTS pagos (
+    id BIGSERIAL PRIMARY KEY,
+    usuario_id BIGINT NOT NULL REFERENCES usuarios(id),
+    contrato_id BIGINT NULL REFERENCES contratos(id),
+    tipo VARCHAR(30) NOT NULL,
+    plan VARCHAR(20),
+    monto NUMERIC(12,2) NOT NULL,
+    moneda VARCHAR(3) NOT NULL DEFAULT 'PEN',
+    estado VARCHAR(20) NOT NULL DEFAULT 'PENDIENTE',
+    external_reference VARCHAR(80) NOT NULL UNIQUE,
+    preference_id VARCHAR(100),
+    payment_id VARCHAR(100) UNIQUE,
+    checkout_url TEXT,
+    created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ix_pagos_usuario_id ON pagos(usuario_id);
+CREATE INDEX IF NOT EXISTS ix_pagos_contrato_id ON pagos(contrato_id);
+CREATE INDEX IF NOT EXISTS ix_pagos_tipo ON pagos(tipo);
+CREATE INDEX IF NOT EXISTS ix_pagos_estado ON pagos(estado);
 
 
 select * from usuarios;
@@ -1959,11 +1992,12 @@ select * from categorias;
 select * from certificaciones;
 select * from auditoria; 
 select * from contratos;
+select * from pagos;
 
 select pp.descripcion,s.categoria_id,s.nombre from perfil_profesional pp 
 inner join perfil_servicios ps on pp.id=ps.perfil_id
 inner join servicios s on ps.servicio_id=s.id
 ;
 
--- Act: 11/12/2026
+-- Actualizado: 14/12/2026
 

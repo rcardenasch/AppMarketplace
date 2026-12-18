@@ -25,11 +25,15 @@
         <label class="form-label">Teléfono</label>
         <input class="form-control" name="telefono" maxlength="20">
       </div>
-      <div class="col-md-6">
-        <label class="form-label">Tipo de cuenta</label>
-        <select class="form-select" name="rol" id="tipoCuenta">
-          <option value="CLIENTE">Cliente</option>
-          <option value="PRESTADOR">Prestador de servicios</option>
+      <div class="col-12">
+        <label class="form-label fw-semibold">¿Cómo deseas utilizar AppMarketplace?</label>
+        <div class="register-role-cards">
+          <button type="button" class="register-role-card {{ 'active' if rol_inicial == 'CLIENTE' else '' }}" data-register-role="CLIENTE"><i class="bi bi-search"></i><strong>Quiero contratar</strong><small>Necesito encontrar un servicio</small></button>
+          <button type="button" class="register-role-card {{ 'active' if rol_inicial == 'PRESTADOR' else '' }}" data-register-role="PRESTADOR"><i class="bi bi-tools"></i><strong>Quiero ofrecer servicios</strong><small>Quiero recibir oportunidades</small></button>
+        </div>
+        <select class="form-select d-none" name="rol" id="tipoCuenta">
+          <option value="CLIENTE" {{ 'selected' if rol_inicial == 'CLIENTE' else '' }}>Cliente</option>
+          <option value="PRESTADOR" {{ 'selected' if rol_inicial == 'PRESTADOR' else '' }}>Prestador de servicios</option>
         </select>
       </div>
       <div class="col-md-6">
@@ -119,6 +123,11 @@
   const tipo = document.getElementById("tipoCuenta");
   const campos = document.getElementById("camposPrestador");
   const google = document.getElementById("googleRegistro");
+  document.querySelectorAll('[data-register-role]').forEach(button => button.addEventListener('click', () => {
+    tipo.value = button.dataset.registerRole;
+    document.querySelectorAll('[data-register-role]').forEach(item => item.classList.toggle('active', item === button));
+    actualizar();
+  }));
 
   let mapaRegistro = null;
   function actualizar() {

@@ -9,6 +9,7 @@ class Contrato(db.Model):
     demanda_id = db.Column(ID_TYPE, db.ForeignKey("demandas.id"), nullable=False, index=True)
     prestador_id = db.Column(ID_TYPE, db.ForeignKey("usuarios.id"), nullable=False, index=True)
     monto = db.Column(db.Numeric(12, 2), nullable=False, default=0)
+    pagado = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     estado = db.Column(db.String(20), nullable=False, default="PENDIENTE", index=True)
     fecha_inicio = db.Column(db.DateTime)
     fecha_fin = db.Column(db.DateTime)

@@ -136,3 +136,42 @@ class DemandaService:
         except Exception:
             db.session.rollback()
             raise
+
+    @classmethod
+    def actualizar_demanda_publicada(cls, demanda_id, cliente_id, datos):
+        """Edita una solicitud únicamente mientras siga publicada y sin confirmar."""
+        try:
+            demanda = Demanda.query.filter_by(
+                id=demanda_id, cliente_id=cliente_id
+            ).with_for_update().first()
+            if not demanda:
+                raise ValueError("No se encontró la solicitud o no tienes permiso.")
+            if demanda.estado != "PUBLICADA":
+                raise ValueError("Solo puedes editar solicitudes que continúen publicadas y sin confirmar.")
+            titulo = str(datos.get("titulo") or "").strip()
+            descripcion = str(datos.get("descripcion") or "").strip()
+            if len(titulo) < 5 or len(titulo) > 200:
+                raise ValueError("El título debe tener entre 5 y 200 caracteres.")
+            if len(descripcion) < 10:
+                raise ValueError("La descripción debe tener al menos 10 caracteres.")
+            demanda.titulo = titulo
+            demanda.descripcion = descripcion
+            demanda.embedding = EmbeddingService.generar_embedding("{}. {}".format(titulo, descripcion))
+            candidatos = MatchingService.generar_matches(demanda, limite=10)
+            for candidato in candidatos:
+                match = Matching.query.filter_by(
+                    demanda_id=demanda.id, perfil_id=candidato["perfil_id"]
+                ).first()
+                perfil = db.session.get(PerfilProfesional, candidato["perfil_id"])
+                if match and perfil and match.estado in ("PENDIENTE", "NOTIFICADO"):
+                    db.session.add(EventoDemanda(
+                        demanda_id=demanda.id, matching_id=match.id,
+                        remitente_id=cliente_id, destinatario_id=perfil.usuario_id,
+                        tipo="OPORTUNIDAD_ACTUALIZADA",
+                        mensaje="Se actualizó una solicitud compatible: {}".format(titulo)
+                    ))
+            db.session.commit()
+            return {"demanda_id": demanda.id, "total_prestadores": len(candidatos)}
+        except Exception:
+            db.session.rollback()
+            raise

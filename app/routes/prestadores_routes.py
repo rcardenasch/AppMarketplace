@@ -1,6 +1,10 @@
 from pathlib import Path
-from flask import Blueprint, render_template, request, jsonify, current_app, abort, send_from_directory
+from datetime import datetime
+from flask import Blueprint, render_template, request, jsonify, current_app, abort, send_from_directory, url_for
 from flask_login import current_user
+from werkzeug.utils import secure_filename
+from uuid import uuid4
+from PIL import Image, UnidentifiedImageError
 from app.models import Categoria, Servicio
 from app.services.prestador_service import PrestadorService
 from app.services.certificacion_service import CertificacionService
@@ -32,6 +36,7 @@ def mi_perfil():
     return render_template(
         "prestador/perfil.html",
         perfil=perfil,
+        now=datetime.utcnow(),
         categorias=categorias,
         servicios=servicios,
         servicios_por_categoria=servicios_por_categoria,
@@ -81,17 +86,65 @@ def sugerir_especialidades():
 @prestadores_bp.post("/mi-perfil")
 @roles_required("PRESTADOR")
 def actualizar_mi_perfil():
+    nueva_foto_path = None
     try:
-        datos = request.get_json(silent=True) or {}
-        perfil = PrestadorService.actualizar(current_user.perfil_profesional.id, datos)
+        datos = request.form.to_dict() if request.form else (request.get_json(silent=True) or {})
+        if request.form:
+            datos["servicio_ids"] = request.form.getlist("servicio_ids")
+            datos["categoria_ids"] = request.form.getlist("categoria_ids")
+        perfil_actual = current_user.perfil_profesional
+        if not perfil_actual:
+            abort(404)
+        foto_anterior = perfil_actual.foto_url
+        foto = request.files.get("foto")
+        nueva_foto_relativa = None
+        if foto and foto.filename:
+            extension = Path(secure_filename(foto.filename)).suffix.lower()
+            if extension not in {".jpg", ".jpeg", ".png", ".webp"}:
+                raise ValueError("La foto debe ser JPG, PNG o WEBP.")
+            if foto.mimetype not in {"image/jpeg", "image/png", "image/webp"}:
+                raise ValueError("El archivo seleccionado no parece ser una imagen válida.")
+            try:
+                foto.stream.seek(0)
+                imagen = Image.open(foto.stream)
+                if imagen.width * imagen.height > 20_000_000:
+                    raise ValueError("La imagen tiene demasiada resolución. Reduce su tamaño e inténtalo nuevamente.")
+                imagen.verify()
+                foto.stream.seek(0)
+            except (UnidentifiedImageError, OSError):
+                raise ValueError("No se pudo validar la imagen. Selecciona un archivo JPG, PNG o WEBP real.")
+            carpeta = Path(current_app.static_folder) / "uploads" / "perfiles"
+            carpeta.mkdir(parents=True, exist_ok=True)
+            nombre = "{}{}".format(uuid4().hex, extension)
+            foto.save(carpeta / nombre)
+            nueva_foto_path = carpeta / nombre
+            nueva_foto_relativa = "uploads/perfiles/{}".format(nombre)
+        perfil = PrestadorService.actualizar(perfil_actual.id, datos)
+        if nueva_foto_relativa:
+            perfil.foto_url = url_for("static", filename=nueva_foto_relativa)
+        if str(datos.get("quitar_foto", "")).lower() in {"1", "true", "si"}:
+            perfil.foto_url = None
+        from app.extensions.database import db
+        db.session.commit()
+        if foto_anterior and foto_anterior != perfil.foto_url and "/static/uploads/perfiles/" in foto_anterior:
+            try:
+                nombre_anterior = Path(foto_anterior.rsplit("/", 1)[-1]).name
+                (Path(current_app.static_folder) / "uploads" / "perfiles" / nombre_anterior).unlink(missing_ok=True)
+            except OSError:
+                current_app.logger.warning("No se pudo eliminar la foto anterior del prestador %s", current_user.id)
         return jsonify({
             "ok": True,
             "message": "Perfil actualizado.",
             "estado": perfil.estado,
+            "foto_url": perfil.foto_url,
         })
     except ValueError as exc:
+        if nueva_foto_path:
+            nueva_foto_path.unlink(missing_ok=True)
         return jsonify({"ok": False, "message": str(exc)}), 400
     except Exception:
+        if nueva_foto_path:
+            nueva_foto_path.unlink(missing_ok=True)
         from app.extensions.database import db
         db.session.rollback()
         current_app.logger.exception("Error al actualizar el perfil del prestador %s", current_user.id)

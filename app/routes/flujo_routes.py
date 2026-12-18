@@ -2,6 +2,7 @@ from flask import Blueprint, jsonify, render_template, request, abort, current_a
 from flask_login import current_user
 from pathlib import Path
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
 from uuid import uuid4
 from werkzeug.utils import secure_filename
 from sqlalchemy import or_
@@ -37,15 +38,23 @@ def aceptar_prestador(matching_id):
                                   Matching.estado == "ACEPTADO").all()
     if otros:
         return jsonify(ok=False, message="Ya seleccionaste a otro prestador."), 409
+    payload = request.get_json(silent=True) or {}
+    try:
+        monto_acordado = Decimal(str(payload.get("monto") or "0"))
+    except (InvalidOperation, TypeError, ValueError):
+        return jsonify(ok=False, message="El monto acordado no es válido."), 400
+    if not monto_acordado.is_finite() or monto_acordado < 0 or monto_acordado > Decimal("99999999"):
+        return jsonify(ok=False, message="El monto acordado debe ser un importe positivo válido."), 400
     match.estado = "ACEPTADO"
     demanda.estado = "EN_PROCESO"
     perfil = db.session.get(PerfilProfesional, match.perfil_id)
     contrato = Contrato.query.filter_by(demanda_id=demanda.id).first()
     if contrato is None:
         db.session.add(Contrato(demanda_id=demanda.id, prestador_id=perfil.usuario_id,
-                                monto=0, estado="EN_PROCESO", fecha_inicio=datetime.utcnow()))
+                                monto=monto_acordado, estado="EN_PROCESO", fecha_inicio=datetime.utcnow()))
     elif not contrato.calificacion:
         contrato.prestador_id = perfil.usuario_id
+        contrato.monto = monto_acordado
         contrato.estado = "EN_PROCESO"
         contrato.fecha_inicio = datetime.utcnow()
         contrato.fecha_fin = None

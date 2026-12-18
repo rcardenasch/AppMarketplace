@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Estado del pago | AppMarketplace{% endblock %}
+{% block content %}
+<div class="container py-5"><div class="panel-card text-center mx-auto" style="max-width:560px">
+  <div class="quality-icon mx-auto mb-3"><i class="bi bi-shield-check"></i></div>
+  <h3 class="fw-bold">Estado de tu pago</h3><p class="text-secondary">{{ mensaje }}</p>
+  <a class="btn btn-primary" href="{{ url_for('pagos.planes') }}">Volver a pagos</a>
+</div></div>
+{% endblock %}
