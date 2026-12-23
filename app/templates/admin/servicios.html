@@ -48,9 +48,9 @@
 
 <div class="panel-card">
   <div class="table-responsive">
-    <table class="table align-middle" id="servicesTable">
+    <table class="table align-middle datatable" id="servicesTable">
       <thead><tr><th>Servicio</th><th>Categoría</th><th>Precio referencial</th><th>Certificación</th><th>Estado</th><th class="text-end">Acciones</th></tr></thead>
-      <tbody id="servicesBody">
+      <tbody>
       {% for s in servicios %}
       <tr id="service-row-{{ s.id }}" data-id="{{ s.id }}" data-category="{{ s.categoria_id }}" data-active="{{ 'true' if s.activo else 'false' }}" data-requires-cert="{{ 'true' if s.requiere_certificacion else 'false' }}">
         <td><div class="d-flex align-items-center gap-3"><span class="service-icon-preview"><i class="{{ s.icono or 'bi bi-grid' }} service-icon"></i></span><div><div class="fw-semibold service-name">{{ s.nombre }}</div><small class="text-secondary service-description">{{ s.descripcion or '' }}</small></div></div></td>

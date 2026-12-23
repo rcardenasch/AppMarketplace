@@ -2,12 +2,11 @@
 {% block title %}Solicitar servicio | Chamba{% endblock %}
 {% block content %}
 <div class="container py-4 py-lg-5" style="max-width: 1000px">
-  <div class="mb-4">
-    <span class="text-primary fw-semibold small text-uppercase">Nueva solicitud</span>
+  <div class="d-flex justify-content-between align-items-center mb-1">   
     <h2 class="fw-bold mb-1">¿Qué servicio necesitas?</h2>
-    <p class="text-secondary mb-0">Selecciona una categoría o escribe tu necesidad en una sola frase. Identificaremos la categoría y el servicio del catálogo..</p>
+    <a class="btn btn-outline-secondary" href="{{ url_for('index') }}"><i class="bi bi-arrow-left me-1"></i></a>      
   </div>
-
+  <p class="text-secondary mb-0">Selecciona una categoría o escribe tu necesidad en una sola frase. Identificaremos la categoría y el servicio del catálogo..</p>
   <div class="wizard-stepper mb-4" id="demanda-stepper">
     {% for label in ['Necesidad','Servicio','Ubicación','Confirmar'] %}
       <div class="wizard-step {% if loop.first %}active{% endif %}" data-step="{{ loop.index }}">

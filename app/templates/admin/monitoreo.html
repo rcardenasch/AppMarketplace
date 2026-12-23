@@ -14,11 +14,30 @@
   <div class="col-6 col-lg"><div class="card border-0 shadow-sm"><div class="card-body"><div class="small text-secondary">Canceladas</div><div class="fs-2 fw-bold text-secondary" id="count-cancel">—</div></div></div></div>
  </div>
  <div class="card border-0 shadow-sm"><div class="card-body p-2 p-md-3">
-  <div class="d-flex flex-wrap gap-3 small mb-2 align-items-center"><span><i class="bi bi-geo-alt-fill text-warning me-1"></i>Publicada</span><span><i class="bi bi-person-check-fill text-success me-1"></i>Asignada</span><span><i class="bi bi-person-fill text-primary me-1"></i>En proceso</span><span><i class="bi bi-check-circle-fill text-success me-1"></i>Completada</span><span><i class="bi bi-x-circle-fill text-secondary me-1"></i>Cancelada</span></div>
+  <div class="d-flex flex-wrap gap-3 small mb-2 align-items-center"><span><i class="bi bi-geo-alt-fill text-warning me-1"></i>Publicada</span>
+    <span><i class="bi bi-person-check-fill text-success me-1"></i>Asignada</span><span><i class="bi bi-person-fill text-primary me-1"></i>En proceso</span>
+    <span><i class="bi bi-check-circle-fill text-success me-1"></i>Completada</span><span><i class="bi bi-x-circle-fill text-secondary me-1"></i>Cancelada</span>
+  </div>
   <div id="adminOperationsMap" style="height: min(70vh,760px);min-height:420px;border-radius:12px"></div>
  </div></div>
  <p class="small text-secondary mt-2">La posición del prestador corresponde a la ubicación registrada en su perfil. Para seguimiento GPS en vivo se requiere que la aplicación móvil/web del prestador comparta ubicación durante el servicio con consentimiento y actualización periódica.</p>
- <div class="card border-0 shadow-sm mt-3"><div class="card-body"><h5 class="fw-bold">Actividad georreferenciada</h5><div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Solicitud</th><th>Servicio</th><th>Estado</th><th>Cliente</th><th>Prestador</th></tr></thead><tbody id="monitorRows"><tr><td colspan="5" class="text-secondary">Cargando...</td></tr></tbody></table></div></div></div>
+ <div class="card border-0 shadow-sm mt-3">
+  <div class="card-body"><h5 class="fw-bold">Actividad georreferenciada</h5>
+<div class="table-responsive">
+  <table id="tablaMonitor" class="table align-middle">
+    <thead>
+      <tr>
+        <th>Solicitud</th>
+        <th>Servicio</th>
+        <th>Estado</th>
+        <th>Cliente</th>
+        <th>Prestador</th>
+      </tr>
+    </thead>
+    <tbody id="monitorRows"></tbody>
+  </table>
+</div>  
+</div>
 </div>
 <style>.monitor-map-marker{width:38px;height:38px;border:3px solid #fff;border-radius:50% 50% 50% 0;transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;color:#fff;box-shadow:0 3px 8px #0005;font-size:17px}.monitor-map-marker i{transform:rotate(45deg)}.monitor-div-icon{background:transparent;border:0}</style>
 {% endblock %}
@@ -57,7 +76,45 @@ document.addEventListener('DOMContentLoaded',()=>{
    document.getElementById('count-cancel').textContent=data.resumen.canceladas;
    const rows=data.points.filter(p=>p.tipo==='demanda').slice(0,100);
    const labels={EN_MATCHING:'Publicada',PUBLICADA:'Publicada',ASIGNADA:'Asignada',EN_PROCESO:'En proceso',COMPLETADA:'Completada',CANCELADA:'Cancelada'};
-   document.getElementById('monitorRows').innerHTML=rows.map(p=>`<tr><td>#${p.id} · ${safe(p.titulo)}</td><td>${safe(p.servicio)}</td><td>${safe(labels[p.estado]||p.estado)}</td><td>${safe(p.cliente||'')}</td><td>${safe(p.prestador||'Sin asignar')}</td></tr>`).join('')||'<tr><td colspan="5" class="text-secondary">No hay demandas con ubicación registrada.</td></tr>';
+   const tablaSelector = '#tablaMonitor';
+
+// 1. Si DataTables ya estaba activo (por ejemplo al recargar filtros), destrúyelo primero
+if ($.fn.DataTable.isDataTable(tablaSelector)) {
+  $(tablaSelector).DataTable().destroy();
+}
+
+// 2. Llena las filas (sin colspan="5" cuando esté vacío; DataTables pone su propio mensaje)
+document.getElementById('monitorRows').innerHTML = rows.map(p => `
+  <tr>
+    <td>#${p.id} · ${safe(p.titulo)}</td>
+    <td>${safe(p.servicio)}</td>
+    <td>${safe(labels[p.estado] || p.estado)}</td>
+    <td>${safe(p.cliente || '')}</td>
+    <td>${safe(p.prestador || 'Sin asignar')}</td>
+  </tr>
+`).join('');
+
+// 3. Inicializa DataTables ahora que las filas existen en el DOM
+  $(tablaSelector).DataTable({
+    language: {
+      emptyTable: 'No hay demandas con ubicación registrada.',
+      info: 'Mostrando _START_ a _END_ de _TOTAL_ registros',
+      infoEmpty: 'Mostrando 0 a 0 de 0 registros',
+      infoFiltered: '(filtrado de _MAX_ registros totales)',
+      lengthMenu: 'Mostrar _MENU_ registros',
+      loadingRecords: 'Cargando...',
+      processing: 'Procesando...',
+      search: 'Buscar:',
+      zeroRecords: 'No se encontraron resultados',
+      paginate: {
+        first: 'Primero',
+        last: 'Último',
+        next: 'Siguiente',
+        previous: 'Anterior'
+      }
+    }
+  });
+
   }catch(e){if(window.showAlert)showAlert('error',e.message);}
   finally{b.disabled=false;}
  }

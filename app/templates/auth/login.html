@@ -4,44 +4,7 @@
 {% block content %}
 <canvas id="loginParticles" class="login-particles" aria-hidden="true"></canvas>
 <div class="auth-orb auth-orb-one"></div><div class="auth-orb auth-orb-two"></div>
-<div class="auth-shell">
-  <section class="auth-story">
-    <div class="auth-brand"><span class="auth-brand-mark"><img src="{{ url_for('static', filename='img/Chamba_icono.png') }}" alt="Chamba"></span> CHAMBA</div>
-    <div class="auth-story-content">
-      <span class="auth-kicker"><i class="bi bi-stars me-2"></i>CHAMBA · Servicios y oportunidades</span>
-      <h1>Conecta con<br><span>quien sabe hacerlo.</span></h1>
-      <p>Encuentra profesionales para tu hogar y tus proyectos. O haz crecer tu trabajo conectando con nuevas oportunidades.</p>
-      <div class="auth-feature-list">
-        <div><i class="bi bi-patch-check"></i><span>Prestadores evaluados y acreditados</span></div>
-        <div><i class="bi bi-geo-alt"></i><span>Servicios cerca de tu ubicación</span></div>
-        <div><i class="bi bi-lightning-charge"></i><span>Solicitudes simples y seguimiento</span></div>
-      </div>
-      {% if prestadores_destacados or servicios_destacados %}
-      <section class="login-premium-showcase mt-4" aria-label="Prestadores y servicios destacados">
-        <div class="d-flex align-items-center justify-content-between mb-2">
-          <span class="premium-showcase-label"><i class="bi bi-gem me-1"></i> Destacados Premium</span>
-          <span class="small text-white-50">Publicidad para miembros Premium</span>
-        </div>
-        {% if prestadores_destacados %}
-        <div class="premium-provider-strip">
-          {% for perfil in prestadores_destacados %}
-          <div class="premium-provider-mini">
-            <img src="{{ perfil.foto_url or url_for('static', filename='img/avatar-default.svg') }}" alt="">
-            <span><strong>{{ perfil.usuario.nombre_completo }}</strong><small>{{ perfil.plan_premium or 'Premium' }} · {{ perfil.ciudad }} · {{ '%.1f'|format(perfil.puntuacion or 0) }} ★</small></span>
-            <i class="bi bi-gem"></i>
-          </div>
-          {% endfor %}
-        </div>
-        {% endif %}
-        {% if servicios_destacados %}
-        <div class="premium-service-tags mt-2">{% for servicio, total in servicios_destacados %}<span>{{ servicio.nombre }}</span>{% endfor %}</div>
-        {% endif %}
-      </section>
-      {% endif %}
-    </div>
-    <div class="auth-story-footer"><span class="auth-pulse"></span> Conectando talento local con nuevas oportunidades</div>
-  </section>
-
+<div>
   <section class="auth-card">
     <div class="d-flex justify-content-between align-items-center mb-3">
       <div><h2 class="fw-bold mb-0">Iniciar sesión</h2><div class="login-welcome-brand"><small class="text-secondary">Bienvenido a Chamba</small><img src="{{ url_for('static', filename='img/Chamba_icono.png') }}" alt="Logo Chamba"></div></div>
