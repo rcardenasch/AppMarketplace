@@ -6,10 +6,10 @@
 <div class="auth-orb auth-orb-one"></div><div class="auth-orb auth-orb-two"></div>
 <div class="auth-shell">
   <section class="auth-story">
-    <div class="auth-brand"><span class="auth-brand-mark"><img src="{{ url_for('static', filename='icons/chamba-192.png') }}" alt="Chamba"></span> CHAMBA</div>
+    <div class="auth-brand"><span class="auth-brand-mark"><img src="{{ url_for('static', filename='img/Chamba_icono.png') }}" alt="Chamba"></span> CHAMBA</div>
     <div class="auth-story-content">
-      <span class="auth-kicker"><i class="bi bi-stars me-2"></i>Marketplace de servicios locales</span>
-      <h1>Lo que necesitas.<br><span>Conectado con quien sabe.</span></h1>
+      <span class="auth-kicker"><i class="bi bi-stars me-2"></i>CHAMBA · Servicios y oportunidades</span>
+      <h1>Conecta con<br><span>quien sabe hacerlo.</span></h1>
       <p>Encuentra profesionales para tu hogar y tus proyectos. O haz crecer tu trabajo conectando con nuevas oportunidades.</p>
       <div class="auth-feature-list">
         <div><i class="bi bi-patch-check"></i><span>Prestadores evaluados y acreditados</span></div>
@@ -43,9 +43,9 @@
   </section>
 
   <section class="auth-card">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-      <div><span class="auth-form-eyebrow">TU ESPACIO DIGITAL</span><h2 class="fw-bold mt-1 mb-1">Bienvenido</h2><p class="text-secondary mb-0">Ingresa para continuar</p></div>
-      <div class="d-flex gap-2"><button class="btn btn-outline-primary d-none" type="button" data-pwa-install aria-label="Instalar Chamba"><i class="bi bi-download me-1"></i>Instalar</button><button class="btn btn-light theme-toggle-auth" type="button" data-theme-toggle aria-label="Cambiar tema"><i class="bi bi-moon-stars"></i></button></div>
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <div><h2 class="fw-bold mb-0">Iniciar sesión</h2><div class="login-welcome-brand"><small class="text-secondary">Bienvenido a Chamba</small><img src="{{ url_for('static', filename='img/Chamba_icono.png') }}" alt="Logo Chamba"></div></div>
+      <div class="d-flex gap-2"><button class="btn btn-light d-none" type="button" data-pwa-install aria-label="Instalar Chamba" data-bs-toggle="tooltip" title="Instalar Chamba"><i class="bi bi-download"></i></button><button class="btn btn-light theme-toggle-auth" type="button" data-theme-toggle aria-label="Cambiar tema" data-bs-toggle="tooltip" title="Cambiar tema"><i class="bi bi-moon-stars"></i></button></div>
     </div>
     {% if prestadores_destacados or servicios_destacados %}
     <section class="login-premium-mobile mb-3">
@@ -58,29 +58,26 @@
     {% endif %}
     <form method="post">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <div class="mb-3"><label class="form-label fw-semibold">Correo electrónico</label>
-        <div class="auth-input-wrap"><i class="bi bi-envelope"></i><input class="form-control form-control-lg" type="email" name="email" required autocomplete="email" placeholder="nombre@correo.com"></div>
+      <div class="mb-2"><label class="form-label small fw-semibold mb-1">Correo electrónico</label>
+        <div class="auth-input-wrap"><i class="bi bi-envelope"></i><input class="form-control" type="email" name="email" required autocomplete="email" placeholder="nombre@correo.com"></div>
       </div>
-      <div class="mb-3"><label class="form-label fw-semibold">Contraseña</label>
-        <div class="auth-input-wrap"><i class="bi bi-lock"></i><input class="form-control form-control-lg" id="loginPassword" type="password" name="password" required autocomplete="current-password" placeholder="Tu contraseña"><button class="password-toggle" type="button" id="togglePassword" aria-label="Mostrar contraseña"><i class="bi bi-eye"></i></button></div>
+      <div class="mb-2"><label class="form-label small fw-semibold mb-1">Contraseña</label>
+        <div class="auth-input-wrap"><i class="bi bi-lock"></i><input class="form-control" id="loginPassword" type="password" name="password" required autocomplete="current-password" placeholder="Tu contraseña"><button class="password-toggle" type="button" id="togglePassword" aria-label="Mostrar contraseña"><i class="bi bi-eye"></i></button></div>
       </div>
-      <div class="d-flex justify-content-between align-items-center mb-4">
+      <div class="d-flex justify-content-between align-items-center mb-3">
         <div class="form-check"><input class="form-check-input" type="checkbox" name="remember" id="remember"><label class="form-check-label small" for="remember">Mantener sesión iniciada</label></div>
       </div>
       <button class="btn btn-primary btn-lg w-100 auth-submit">Ingresar <i class="bi bi-arrow-right ms-1"></i></button>
     </form>
-    <div class="auth-divider"><span>O continúa con</span></div>
-    <div class="account-type-panel mb-3">
-      <div class="account-type-heading"><i class="bi bi-person-plus-fill"></i><span><strong>¿Eres nuevo?</strong><small>Primero elige qué deseas hacer en la plataforma.</small></span></div>
-      <div class="account-type-options">
-        <a class="account-type-option active" data-role-link="CLIENTE" href="{{ url_for('auth.registro', rol='CLIENTE') }}"><i class="bi bi-search"></i><span><strong>Quiero contratar</strong><small>Buscar un servicio</small></span><i class="bi bi-arrow-right"></i></a>
-        <a class="account-type-option" data-role-link="PRESTADOR" href="{{ url_for('auth.registro', rol='PRESTADOR') }}"><i class="bi bi-tools"></i><span><strong>Quiero ofrecer</strong><small>Conseguir clientes</small></span><i class="bi bi-arrow-right"></i></a>
+    <div class="auth-divider"><span>¿Aún no tienes cuenta?</span></div>
+    <div class="account-type-panel mb-2">
+      <div class="login-register-buttons">
+        <a class="btn btn-outline-primary" href="{{ url_for('auth.registro', rol='CLIENTE', next=request.args.get('next')) }}">Cliente</a>
+        <a class="btn btn-primary" href="{{ url_for('auth.registro', rol='PRESTADOR', next=request.args.get('next')) }}">Proveedor</a>
       </div>
-      <div class="small text-secondary mt-2">También puedes registrarte con Google:</div>
-      <select class="form-select form-select-sm mt-1" id="googleRol" aria-label="Tipo de cuenta para Google"><option value="CLIENTE">Cuenta de cliente</option><option value="PRESTADOR">Cuenta de prestador</option></select>
     </div>
-    <a id="googleLogin" href="{{ url_for('auth.google_login', rol='CLIENTE') }}" class="btn btn-google w-100"><i class="bi bi-google me-2"></i>Continuar con Google</a>
-    <p class="text-center mt-3 mb-0 small text-secondary">¿Ya tienes cuenta? Ingresa arriba con tu correo y contraseña.</p>
+    <a id="googleLogin" href="{{ url_for('auth.google_login', rol='CLIENTE') }}" class="btn btn-google w-100 btn-sm"><i class="bi bi-google me-2"></i>Continuar con Google</a>
+    
     <div class="auth-security-note"><i class="bi bi-shield-lock me-1"></i> Tu información está protegida</div>
   </section>
 </div>
@@ -88,12 +85,6 @@
 {% block scripts %}
 <script>
 (() => {
-  const rol = document.getElementById("googleRol");
-  const link = document.getElementById("googleLogin");
-  if (rol && link) rol.addEventListener("change", () => {
-    link.href = "{{ url_for('auth.google_login') }}?rol=" + encodeURIComponent(rol.value);
-    document.querySelectorAll('[data-role-link]').forEach(a => a.classList.toggle('active', a.dataset.roleLink === rol.value));
-  });
 
   const password = document.getElementById('loginPassword');
   const toggle = document.getElementById('togglePassword');

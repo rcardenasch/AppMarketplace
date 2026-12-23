@@ -81,7 +81,7 @@
         <div class="col-12">
           <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
             <label class="form-label mb-1">Ubicación en el mapa (opcional)</label>
-            <button type="button" class="btn btn-sm btn-outline-primary" id="btnUbicacionRegistro"><i class="bi bi-crosshair me-1"></i>Usar mi ubicación</button>
+            <button type="button" class="btn btn-sm btn-outline-primary location-icon-button" id="btnUbicacionRegistro" aria-label="Usar mi ubicación actual" data-bs-toggle="tooltip" title="Usar mi ubicación actual"><i class="bi bi-crosshair"></i></button>
           </div>
           <div id="mapaRegistroPrestador" class="rounded-3 border" style="height:260px"></div>
           <input type="hidden" name="latitud" id="registroLatitud">
@@ -93,13 +93,37 @@
           <div class="row g-2">
             {% for categoria in categorias %}
             <div class="col-md-4 col-sm-6">
-              <label class="form-check">
-                <input class="form-check-input" type="checkbox" name="categoria_ids" value="{{ categoria.id }}">
+              <label class="form-check register-specialty-option">
+                <input class="form-check-input register-category-check" type="checkbox" name="categoria_ids" value="{{ categoria.id }}">
                 <span class="form-check-label">{{ categoria.nombre }}</span>
               </label>
             </div>
             {% endfor %}
           </div>
+        </div>
+        <div class="col-12">
+          <label class="form-label">Servicios específicos que realizas <span class="text-secondary fw-normal">(opcional)</span></label>
+          <div class="register-services-grid">
+            {% for categoria in categorias %}
+              {% set servicios_categoria = servicios|selectattr('categoria_id', 'equalto', categoria.id)|list %}
+              {% if servicios_categoria %}
+              <section class="register-service-group" data-service-category="{{ categoria.id }}">
+                <strong>{{ categoria.nombre }}</strong>
+                <div class="row g-2 mt-1">
+                  {% for servicio in servicios_categoria %}
+                  <div class="col-md-6">
+                    <label class="form-check">
+                      <input class="form-check-input" type="checkbox" name="servicio_ids" value="{{ servicio.id }}" data-service-category-id="{{ categoria.id }}">
+                      <span class="form-check-label">{{ servicio.nombre }}</span>
+                    </label>
+                  </div>
+                  {% endfor %}
+                </div>
+              </section>
+              {% endif %}
+            {% endfor %}
+          </div>
+          <div class="form-text">Primero marca tus especialidades para habilitar los servicios correspondientes.</div>
         </div>
       </div>
     </div>
@@ -140,6 +164,21 @@
 
   tipo.addEventListener("change", actualizar);
   actualizar();
+  const categoryChecks = [...document.querySelectorAll('.register-category-check')];
+  const serviceChecks = [...document.querySelectorAll('[data-service-category-id]')];
+  function syncServices() {
+    const selected = new Set(categoryChecks.filter(x => x.checked).map(x => x.value));
+    document.querySelectorAll('[data-service-category]').forEach(group => {
+      const enabled = selected.has(group.dataset.serviceCategory);
+      group.classList.toggle('is-disabled', !enabled);
+      group.querySelectorAll('input[type="checkbox"]').forEach(input => {
+        input.disabled = !enabled;
+        if (!enabled) input.checked = false;
+      });
+    });
+  }
+  categoryChecks.forEach(input => input.addEventListener('change', syncServices));
+  syncServices();
 
   const mapElement = document.getElementById("mapaRegistroPrestador");
   if (mapElement && window.L) {

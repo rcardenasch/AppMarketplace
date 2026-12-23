@@ -38,6 +38,7 @@
                 data-id="{{ c.id }}" 
                 data-name="{{ c.nombre }}" 
                 data-icon="{{ c.icono or '' }}"
+                data-image="{{ c.imagen_url or '' }}"
                 data-description="{{ c.descripcion or '' }}"
                 data-active="{{ 'true' if c.activo else 'false' }}"
                 title="Editar">
@@ -133,6 +134,12 @@
 
           </div>
 
+          <div class="mb-3">
+            <label for="catImage" class="form-label fw-semibold">Imagen de categoría (URL o ruta /static)</label>
+            <input type="text" class="form-control" id="catImage" maxlength="500" placeholder="https://... o /static/img/categorias/hogar.jpg">
+            <div class="form-text">Se mostrará en el banner del inicio. Si se deja vacío, se utiliza el ícono configurado.</div>
+          </div>
+
           <!-- Descripción -->
           <div class="mb-3">
             <label for="catDesc" class="form-label fw-semibold">Descripción</label>
@@ -214,6 +221,7 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('catName').value = btn.dataset.name;
             document.getElementById('catIcon').value = btn.dataset.icon || 'bi bi-grid';
             document.getElementById('catDesc').value = btn.dataset.description || '';
+            document.getElementById('catImage').value = btn.dataset.image || '';
             document.getElementById('catActive').checked = btn.dataset.active == 'true';
             updateIconPreview(btn.dataset.icon || 'bi bi-grid');
             
@@ -235,6 +243,7 @@ document.addEventListener('DOMContentLoaded', () => {
             nombre: document.getElementById('catName').value.trim(),
             icono: document.getElementById('catIcon').value.trim(),
             descripcion: document.getElementById('catDesc').value.trim(),
+            imagen_url: document.getElementById('catImage').value.trim(),
             activo: document.getElementById('catActive').checked
         };
 

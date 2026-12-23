@@ -10,6 +10,7 @@ class Categoria(db.Model):
     descripcion = db.Column(db.Text)
     activo = db.Column(db.Boolean, nullable=False, default=True)
     icono = db.Column(db.String(100))
+    imagen_url = db.Column(db.String(500))
 
     servicios = db.relationship("Servicio", back_populates="categoria")
     perfiles = db.relationship(

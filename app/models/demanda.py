@@ -22,9 +22,17 @@ class Demanda(db.Model):
     referencia = db.Column(db.String(250))
     latitud = db.Column(db.Numeric(10, 7))
     longitud = db.Column(db.Numeric(10, 7))
+    presupuesto = db.Column(db.Numeric(12, 2))
     estado = db.Column(db.String(25), nullable=False, default="PUBLICADA", index=True)
     created_at = db.Column(db.DateTime, server_default=db.func.now())
 
     cliente = db.relationship("Usuario", backref=db.backref("demandas", lazy="dynamic"))
     categoria = db.relationship("Categoria")
     servicio = db.relationship("Servicio")
+
+    __table_args__ = (
+        db.CheckConstraint(
+            "estado IN ('BORRADOR','PUBLICADA','EN_MATCHING','ASIGNADA','EN_PROCESO','COMPLETADA','CANCELADA')",
+            name="ck_demandas_estado_valido",
+        ),
+    )

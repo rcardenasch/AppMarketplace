@@ -73,7 +73,9 @@ def create_app(config_class=Config):
             if rol_activo == "PRESTADOR" and current_user.has_role("PRESTADOR"):
                 return redirect(url_for("prestadores.mi_perfil"))
             return redirect(url_for("demandas.nueva_demanda"))
-        return redirect(url_for("auth.login"))
+        from app.models import Categoria
+        categorias = Categoria.query.filter_by(activo=True).order_by(Categoria.nombre).all()
+        return render_template("landing.html", categorias=categorias)
 
     @app.errorhandler(CSRFError)
     def handle_csrf_error(error):

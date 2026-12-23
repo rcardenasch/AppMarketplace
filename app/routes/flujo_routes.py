@@ -7,10 +7,40 @@ from uuid import uuid4
 from werkzeug.utils import secure_filename
 from sqlalchemy import or_
 from app.extensions.database import db
-from app.models import Demanda, Matching, PerfilProfesional, Usuario, EventoDemanda, Ubicacion, Contrato, Calificacion
+from app.models import Demanda, Matching, PerfilProfesional, Usuario, EventoDemanda, Ubicacion, Contrato, Calificacion, PushSubscription
 from app.utils.decorators import roles_required
 
 flujo_bp = Blueprint("flujo", __name__)
+
+
+def _enviar_push_usuario(usuario_id, titulo, cuerpo, url_destino):
+    """Envía Web Push a los dispositivos registrados; no interrumpe el chat si falla."""
+    public_key = current_app.config.get("VAPID_PUBLIC_KEY", "")
+    private_key = current_app.config.get("VAPID_PRIVATE_KEY", "")
+    if not public_key or not private_key:
+        return
+    try:
+        from pywebpush import webpush, WebPushException
+        import json
+        suscripciones = PushSubscription.query.filter_by(usuario_id=usuario_id).all()
+        for suscripcion in suscripciones:
+            try:
+                webpush(
+                    subscription_info={"endpoint": suscripcion.endpoint, "keys": {"p256dh": suscripcion.p256dh, "auth": suscripcion.auth}},
+                    data=json.dumps({"title": titulo, "body": cuerpo, "url": url_destino}, ensure_ascii=False),
+                    vapid_private_key=private_key,
+                    vapid_claims={"sub": current_app.config.get("VAPID_SUBJECT", "mailto:soporte@chamba.app")},
+                    ttl=86400,
+                )
+            except WebPushException as exc:
+                status = getattr(getattr(exc, "response", None), "status_code", None)
+                if status in (404, 410):
+                    db.session.delete(suscripcion)
+                current_app.logger.warning("Web Push no entregado (%s): %s", status, exc)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("No se pudo procesar la notificación push")
 
 
 def _evento(demanda_id, matching_id, destinatario_id, tipo, mensaje):
@@ -30,7 +60,7 @@ def aceptar_prestador(matching_id):
     demanda = db.session.get(Demanda, match.demanda_id)
     if demanda.cliente_id != current_user.id:
         abort(403)
-    if demanda.estado not in ("PUBLICADA", "EN_MATCHING") or match.estado not in ("PENDIENTE", "NOTIFICADO", "PROPUESTO"):
+    if demanda.estado not in ("PUBLICADA", "EN_MATCHING") or match.estado not in ("PENDIENTE", "NOTIFICADO"):
         return jsonify(ok=False, message="La solicitud o la propuesta ya no está disponible."), 409
     # Una sola contratación activa por solicitud.
     otros = Matching.query.filter(Matching.demanda_id == demanda.id,
@@ -46,22 +76,22 @@ def aceptar_prestador(matching_id):
     if not monto_acordado.is_finite() or monto_acordado < 0 or monto_acordado > Decimal("99999999"):
         return jsonify(ok=False, message="El monto acordado debe ser un importe positivo válido."), 400
     match.estado = "ACEPTADO"
-    demanda.estado = "CONFIRMADA"
+    demanda.estado = "ASIGNADA"
     perfil = db.session.get(PerfilProfesional, match.perfil_id)
     contrato = Contrato.query.filter_by(demanda_id=demanda.id).first()
     if contrato is None:
         db.session.add(Contrato(demanda_id=demanda.id, prestador_id=perfil.usuario_id,
-                                monto=monto_acordado, estado="CONFIRMADO", fecha_inicio=None))
+                                monto=monto_acordado, estado="ACEPTADO", fecha_inicio=None))
     elif not contrato.calificacion:
         contrato.prestador_id = perfil.usuario_id
         contrato.monto = monto_acordado
-        contrato.estado = "CONFIRMADO"
+        contrato.estado = "ACEPTADO"
         contrato.fecha_inicio = None
         contrato.fecha_fin = None
     _evento(demanda.id, match.id, perfil.usuario_id, "ACEPTACION",
             f"El cliente confirmó tu participación en «{demanda.titulo}». Coordinen el inicio del servicio.")
     db.session.commit()
-    return jsonify(ok=True, message="Prestador confirmado. El servicio está en la fase Confirmada.",
+    return jsonify(ok=True, message="Prestador confirmado. La solicitud quedó asignada.",
                    telefono=(perfil.usuario.telefono or ""))
 
 
@@ -73,7 +103,7 @@ def iniciar_servicio(matching_id):
     if not perfil or not match or match.perfil_id != perfil.id:
         return jsonify(ok=False, message="No se encontró el servicio o no tienes permiso."), 404
     demanda = Demanda.query.filter_by(id=match.demanda_id).with_for_update().first()
-    if not demanda or match.estado != "ACEPTADO" or demanda.estado != "CONFIRMADA":
+    if not demanda or match.estado != "ACEPTADO" or demanda.estado != "ASIGNADA":
         return jsonify(ok=False, message="Solo puedes iniciar un servicio confirmado."), 409
     demanda.estado = "EN_PROCESO"
     contrato = Contrato.query.filter_by(demanda_id=demanda.id).first()
@@ -155,6 +185,12 @@ def conversacion_matching(matching_id):
         archivo_mime=mime, archivo_size=size
     ))
     db.session.commit()
+    _enviar_push_usuario(
+        destinatario,
+        f"Nuevo mensaje de {current_user.nombre_completo}",
+        (mensaje[:150] if mensaje else "Te ha enviado un archivo."),
+        f"/matches/{match.id}/mensajes",
+    )
     return jsonify(ok=True, message="Mensaje enviado.")
 
 
@@ -207,7 +243,7 @@ def cancelar_servicio_prestador(matching_id):
         if not demanda:
             return jsonify(ok=False, message="No se encontró la demanda asociada."), 404
 
-        if match.estado != "ACEPTADO" or demanda.estado not in ("CONFIRMADA", "EN_PROCESO"):
+        if match.estado != "ACEPTADO" or demanda.estado not in ("ASIGNADA", "EN_PROCESO"):
             return jsonify(ok=False, message="El servicio ya no está activo o no figura como confirmado."), 409
 
         data = request.get_json(silent=True) or {}
@@ -217,7 +253,7 @@ def cancelar_servicio_prestador(matching_id):
 
         # Se actualiza la relación confirmada y se devuelve la demanda al estado
         # publicable para que el cliente pueda elegir otro prestador.
-        match.estado = "CANCELADO_PRESTADOR"
+        match.estado = "RECHAZADO"
         contrato = Contrato.query.filter_by(demanda_id=demanda.id).first()
         if contrato and not contrato.calificacion:
             contrato.estado = "CANCELADO"
@@ -237,6 +273,43 @@ def cancelar_servicio_prestador(matching_id):
         db.session.rollback()
         current_app.logger.exception("Error al cancelar servicio del matching %s", matching_id)
         return jsonify(ok=False, message="No fue posible cancelar el servicio. Revisa el estado de la demanda e inténtalo nuevamente."), 500
+
+
+@flujo_bp.get("/push/public-key")
+@roles_required("CLIENTE", "PRESTADOR")
+def push_public_key():
+    return jsonify(ok=True, publicKey=current_app.config.get("VAPID_PUBLIC_KEY", ""))
+
+
+@flujo_bp.post("/push/suscribir")
+@roles_required("CLIENTE", "PRESTADOR")
+def push_suscribir():
+    data = request.get_json(silent=True) or {}
+    subscription = data.get("subscription") or {}
+    keys = subscription.get("keys") or {}
+    endpoint = str(subscription.get("endpoint") or "").strip()
+    p256dh, auth = str(keys.get("p256dh") or ""), str(keys.get("auth") or "")
+    if not endpoint.startswith("https://") or not p256dh or not auth:
+        return jsonify(ok=False, message="La suscripción del dispositivo no es válida."), 400
+    item = PushSubscription.query.filter_by(endpoint=endpoint).first()
+    if item is None:
+        item = PushSubscription(usuario_id=current_user.id, endpoint=endpoint, p256dh=p256dh, auth=auth)
+        db.session.add(item)
+    else:
+        item.usuario_id, item.p256dh, item.auth = current_user.id, p256dh, auth
+    item.user_agent = (request.user_agent.string or "")[:500]
+    db.session.commit()
+    return jsonify(ok=True)
+
+
+@flujo_bp.post("/push/desuscribir")
+@roles_required("CLIENTE", "PRESTADOR")
+def push_desuscribir():
+    data = request.get_json(silent=True) or {}
+    endpoint = str(data.get("endpoint") or "")
+    PushSubscription.query.filter_by(usuario_id=current_user.id, endpoint=endpoint).delete()
+    db.session.commit()
+    return jsonify(ok=True)
 
 
 @flujo_bp.get("/notificaciones/api")
@@ -302,7 +375,7 @@ def api_monitoreo():
         })
     # Ubicación aproximada del prestador asociado a un servicio en curso.
     for d in demandas:
-        if d.estado not in ("CONFIRMADA", "EN_PROCESO", "COMPLETADA"):
+        if d.estado not in ("ASIGNADA", "EN_PROCESO", "COMPLETADA"):
             continue
         accepted = Matching.query.filter_by(demanda_id=d.id, estado="ACEPTADO").first()
         if not accepted:
@@ -312,7 +385,7 @@ def api_monitoreo():
         if ubicacion and ubicacion.latitud is not None and ubicacion.longitud is not None:
             points.append({
                 "id": f"p-{d.id}", "tipo": "prestador",
-                "estado": "SERVICIO_CONCLUIDO" if d.estado == "COMPLETADA" else ("SERVICIO_CONFIRMADO" if d.estado == "CONFIRMADA" else "EN_SERVICIO"),
+                "estado": "SERVICIO_CONCLUIDO" if d.estado == "COMPLETADA" else ("SERVICIO_ASIGNADO" if d.estado == "ASIGNADA" else "EN_SERVICIO"),
                 "titulo": d.titulo, "servicio": d.servicio.nombre if d.servicio else d.categoria.nombre,
                 "lat": float(ubicacion.latitud), "lon": float(ubicacion.longitud),
                 "prestador": perfil.usuario.nombre_completo,
@@ -320,7 +393,7 @@ def api_monitoreo():
     return jsonify(ok=True, points=points,
                    resumen={
                        "publicadas": sum(1 for d in demandas if d.estado in ("PUBLICADA","EN_MATCHING")),
-                       "confirmadas": sum(1 for d in demandas if d.estado == "CONFIRMADA"),
+                       "confirmadas": sum(1 for d in demandas if d.estado == "ASIGNADA"),
                        "en_proceso": sum(1 for d in demandas if d.estado == "EN_PROCESO"),
                        "concluidas": sum(1 for d in demandas if d.estado == "COMPLETADA"),
                        "canceladas": sum(1 for d in demandas if d.estado == "CANCELADA"),

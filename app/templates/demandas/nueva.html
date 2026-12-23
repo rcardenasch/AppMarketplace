@@ -26,7 +26,7 @@
         <section class="wizard-panel active" data-panel="1">
           <textarea class="form-control form-control-lg mb-2" id="necesidad-rapida" rows="3" maxlength="1000" placeholder="Ej. Necesito reparar una fuga de agua en el baño de mi casa..."></textarea>
           <div id="clasificacion-feedback" class="small mb-3 text-secondary" aria-live="polite">La categoría y el servicio sugeridos aparecerán aquí.</div>
-          <div class="category-banner-wrap mb-3" aria-label="Categorías destacadas">
+          <div class="category-banner-wrap mb-3 d-none" aria-label="Categorías">
             <div class="category-banner-viewport" id="categoryBannerViewport">
               <div class="category-banner-track" id="categoryBannerTrack">
                 {% for categoria in categorias %}
@@ -40,7 +40,7 @@
             </div>
             {% if categorias|length > 1 %}<div class="category-banner-controls"><button type="button" id="categoryBannerPrev" aria-label="Categoría anterior"><i class="bi bi-chevron-left"></i></button><div id="categoryBannerDots" class="category-banner-dots">{% for categoria in categorias %}<button type="button" data-banner-dot="{{ loop.index0 }}" aria-label="Mostrar {{ categoria.nombre }}" class="{{ 'active' if loop.first else '' }}"></button>{% endfor %}</div><button type="button" id="categoryBannerNext" aria-label="Categoría siguiente"><i class="bi bi-chevron-right"></i></button></div>{% endif %}
           </div>
-          <div class="d-flex justify-content-between align-items-center mb-2"><strong class="small">¿Prefieres elegir una categoría?</strong><button type="button" class="btn btn-sm btn-link text-decoration-none" id="toggle-categorias" aria-expanded="false">Elegir manualmente</button></div>
+          <div class="d-flex justify-content-between align-items-center mb-2"><strong class="small">¿No identificamos tu necesidad?</strong><button type="button" class="btn btn-sm btn-link text-decoration-none" id="toggle-categorias" aria-expanded="false">Elegir categoría</button></div>
           <div class="panel-card row g-3 d-none" id="wizardCategoryCards">
             {% for categoria in categorias %}
               <div class="col-6 col-md-3 category-grid-item {{ 'd-none' if loop.index > 8 else '' }}" data-category-index="{{ loop.index }}">
@@ -89,7 +89,7 @@
           <p class="text-secondary mb-4">La ubicación permite encontrar prestadores que atiendan tu zona.</p>
           <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
             <div class="small text-secondary">Puedes completar la zona manualmente o detectar tu ubicación.</div>
-            <button type="button" class="btn btn-outline-primary btn-sm" id="btn-mi-ubicacion"><i class="bi bi-crosshair me-1"></i>Usar mi ubicación actual</button>
+            <button type="button" class="btn btn-outline-primary btn-sm location-icon-button" id="btn-mi-ubicacion" aria-label="Usar mi ubicación actual" data-bs-toggle="tooltip" title="Usar mi ubicación actual"><i class="bi bi-crosshair"></i></button>
           </div>
           <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
             <button type="button" class="btn btn-outline-secondary btn-sm" id="btn-toggle-location-fields"><i class="bi bi-pencil-square me-1"></i>Ingresar ubicación manualmente</button>
@@ -137,7 +137,7 @@
         <div class="d-flex align-items-center gap-3">
           <small class="text-secondary" id="paso-texto">Paso 1 de 4</small>
           <button type="button" class="btn btn-primary px-4" id="btn-siguiente">Continuar <i class="bi bi-arrow-right ms-1"></i></button>
-          <button type="submit" class="btn btn-success px-4 d-none" id="btn-confirmar"><i class="bi bi-search me-1"></i>Confirmar y buscar</button>
+          <button type="submit" class="btn btn-success px-4 d-none" id="btn-confirmar"><i class="bi bi-search me-1"></i>{{ "Iniciar sesión para confirmar" if not current_user.is_authenticated else "Confirmar y buscar" }}</button>
         </div>
       </div>
     </div>
@@ -237,7 +237,10 @@ document.addEventListener('DOMContentLoaded', () => {
   function limpiarClasificacionAutomatica() {
     document.querySelectorAll('input[name="categoria_id"]').forEach(x => x.checked = false);
     serviceContainer.replaceChildren();
-    $('wizardCategoryCards').classList.remove('d-none');
+    $('wizardCategoryCards').classList.add('d-none');
+    $('toggle-categorias').textContent = 'Elegir categoría';
+    $('toggle-categorias').setAttribute('aria-expanded', 'false');
+    $('categoryMoreWrap')?.classList.add('d-none');
     categoryExpanded = false;
     document.querySelectorAll('[data-category-index]').forEach(el => el.classList.toggle('d-none', Number(el.dataset.categoryIndex) > 8));
     $('btn-category-more') && ($('btn-category-more').textContent = 'Mostrar más');
@@ -261,7 +264,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!response.ok || !data.ok) throw Error(data.message || 'No se pudo clasificar.');
         if (requestId !== classifyRequest) return;
         if (!data.sugerencia) {
-          $('clasificacion-feedback').textContent = 'No encontramos una coincidencia confiable. Elige manualmente la categoría y el servicio.';
+          $('clasificacion-feedback').textContent = 'No encontramos una coincidencia automática. Puedes elegir la categoría manualmente.';
           $('wizardCategoryCards').classList.remove('d-none');
           return;
         }
@@ -504,7 +507,7 @@ document.addEventListener('DOMContentLoaded', () => {
       await showAlert('warning', 'No se pudo obtener la ubicación. Verifica el permiso del navegador o marca el punto en el mapa.');
     } finally {
       button.disabled = false;
-      button.innerHTML = '<i class="bi bi-crosshair me-1"></i>Usar mi ubicación actual';
+      button.innerHTML = '<i class="bi bi-crosshair"></i>'; 
     }
   });
 
@@ -530,15 +533,19 @@ document.addEventListener('DOMContentLoaded', () => {
     btnSubmit.disabled = true;
     btnSubmit.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Publicando...';
     try {
-      const response = await fetch('{{ url_for("demandas.crear_demanda_api") }}', {
+      const response = await fetch('{{ url_for("demandas.crear_demanda_api") if current_user.is_authenticated else url_for("demandas.preparar_demanda") }}', {
         method:'POST', credentials:'same-origin',
         headers:{'Content-Type':'application/json','Accept':'application/json',
           'X-CSRFToken':$('csrf-token-demanda').value,'X-Requested-With':'XMLHttpRequest'},
         body:JSON.stringify(payload)
       });
       const result = await response.json();
-      if (!response.ok || !result.success) throw new Error(result.message || 'No se pudo registrar la solicitud.');
-      const data = result.data || {};
+      if (!response.ok || !(result.success || result.ok)) throw new Error(result.message || 'No se pudo registrar la solicitud.');
+      {% if not current_user.is_authenticated %}
+      window.location.assign(result.login_url);
+      return;
+      {% endif %}
+      const data = result.data || {}; 
       const total = Number(data.total_prestadores ?? 0);
       const mensaje = total > 0
         ? `Tu solicitud fue publicada y encontramos ${total} prestador(es) compatible(s).`

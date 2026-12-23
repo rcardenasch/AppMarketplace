@@ -1,5 +1,5 @@
 from app.extensions.database import db
-from app.models import Categoria, IdentidadOAuth, PerfilProfesional, Ubicacion, Usuario
+from app.models import Categoria, IdentidadOAuth, PerfilProfesional, PerfilServicio, Servicio, Ubicacion, Usuario
 
 
 class AuthService:
@@ -73,6 +73,24 @@ class AuthService:
             db.session.flush()
         if categorias:
             perfil.categorias = categorias
+        servicio_ids = datos.get("servicio_ids") or []
+        if servicio_ids:
+            try:
+                ids_servicios = list({int(value) for value in servicio_ids})
+            except (TypeError, ValueError):
+                raise ValueError("Uno de los servicios seleccionados no es válido.")
+            servicios = Servicio.query.filter(
+                Servicio.id.in_(ids_servicios), Servicio.activo.is_(True)
+            ).all()
+            if len(servicios) != len(ids_servicios):
+                raise ValueError("Selecciona únicamente servicios activos.")
+            categorias_ids = {categoria.id for categoria in categorias}
+            if any(servicio.categoria_id not in categorias_ids for servicio in servicios):
+                raise ValueError("Cada servicio debe pertenecer a una especialidad seleccionada.")
+            existentes = {rel.servicio_id for rel in perfil.servicios_asociados}
+            for servicio in servicios:
+                if servicio.id not in existentes:
+                    db.session.add(PerfilServicio(perfil_id=perfil.id, servicio_id=servicio.id))
         cls._guardar_ubicacion_inicial(perfil, datos)
         return perfil
 

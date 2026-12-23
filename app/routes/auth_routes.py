@@ -51,6 +51,9 @@ def login():
             session["rol_activo"] = usuario.rol
             login_user(usuario, remember=bool(request.form.get("remember")))
             flash("Bienvenido al marketplace.", "success")
+            destino = request.args.get("next", "")
+            if destino.startswith("/") and not destino.startswith("//"):
+                return redirect(destino)
             return redirect(_home_for(usuario))
     prestadores_destacados = (PerfilProfesional.query
         .join(Usuario, Usuario.id == PerfilProfesional.usuario_id)
@@ -65,8 +68,9 @@ def login():
         .filter(Servicio.activo.is_(True), PerfilProfesional.estado == "ACTIVO",
                 PerfilProfesional.premium_hasta.isnot(None), PerfilProfesional.premium_hasta > datetime.utcnow())
         .group_by(Servicio.id).order_by(func.count(PerfilServicio.id).desc()).limit(5).all())
+    categorias_destacadas = Categoria.query.filter_by(activo=True).order_by(Categoria.nombre).all()
     return render_template("auth/login.html", prestadores_destacados=prestadores_destacados,
-                           servicios_destacados=servicios_destacados)
+                           servicios_destacados=servicios_destacados, categorias_destacadas=categorias_destacadas)
 
 
 @auth_bp.route("/registro", methods=["GET", "POST"])
@@ -92,12 +96,13 @@ def registro():
             "longitud": request.form.get("longitud", ""),
             "radio_atencion_km": request.form.get("radio_atencion_km", "10"),
             "categoria_ids": request.form.getlist("categoria_ids", type=int),
+            "servicio_ids": request.form.getlist("servicio_ids", type=int),
         }
         try:
             usuario = AuthService.registrar(datos)
             session["rol_activo"] = usuario.rol
             flash("Cuenta creada correctamente. Ya puedes iniciar sesión.", "success")
-            return redirect(url_for("auth.login"))
+            return redirect(url_for("auth.login", next=request.args.get("next", "")))
         except ValueError as exc:
             flash(str(exc), "danger")
         except Exception:
@@ -106,7 +111,8 @@ def registro():
     rol_inicial = (request.args.get("rol") or "CLIENTE").upper()
     if rol_inicial not in {"CLIENTE", "PRESTADOR"}:
         rol_inicial = "CLIENTE"
-    return render_template("auth/registro.html", categorias=categorias, rol_inicial=rol_inicial)
+    servicios = Servicio.query.filter_by(activo=True).order_by(Servicio.nombre).all()
+    return render_template("auth/registro.html", categorias=categorias, servicios=servicios, rol_inicial=rol_inicial)
 
 
 @auth_bp.get("/google")
@@ -213,6 +219,7 @@ def gestionar_roles():
             "longitud": request.form.get("longitud", ""),
             "radio_atencion_km": request.form.get("radio_atencion_km", "10"),
             "categoria_ids": request.form.getlist("categoria_ids", type=int),
+            "servicio_ids": request.form.getlist("servicio_ids", type=int),
         }
         try:
             AuthService.agregar_rol(current_user, rol, datos)

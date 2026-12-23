@@ -26,4 +26,8 @@ class Matching(db.Model):
 
     __table_args__ = (
         db.UniqueConstraint("demanda_id", "perfil_id", name="uq_match_demanda_perfil"),
+        db.CheckConstraint(
+            "estado IN ('PENDIENTE','NOTIFICADO','ACEPTADO','RECHAZADO','EXPIRADO')",
+            name="ck_matches_estado_valido",
+        ),
     )

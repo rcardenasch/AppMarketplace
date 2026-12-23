@@ -1,100 +1,52 @@
 {% extends "base.html" %}
 {% block title %}Mis solicitudes | Chamba{% endblock %}
-
 {% block content %}
-<div class="container py-4">
-  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4"><div><span class="eyebrow">ÁREA DEL CLIENTE</span><h2 class="fw-bold mb-1">Mis solicitudes de servicio</h2><p class="text-secondary mb-0">Consulta las demandas que registraste y los prestadores encontrados.</p></div><a class="btn btn-primary icon-action" href="{{ url_for('demandas.nueva_demanda') }}" data-bs-toggle="tooltip" title="Registrar una nueva solicitud" aria-label="Nueva solicitud"><i class="bi bi-plus-lg"></i></a></div>
-  <form method="get" class="panel-card mb-4">
-    <div class="row g-2 align-items-end">
-      <div class="col-md-4"><label class="form-label small">Categoría</label><select class="form-select" name="categoria_id"><option value="">Todas las categorías</option>{% for c in categorias %}<option value="{{ c.id }}" {{ 'selected' if filtros.categoria_id|string == c.id|string else '' }}>{{ c.nombre }}</option>{% endfor %}</select></div>
-      <div class="col-md-3"><label class="form-label small">Desde</label><input class="form-control" type="date" name="fecha_desde" value="{{ filtros.fecha_desde }}"></div>
-      <div class="col-md-3"><label class="form-label small">Hasta</label><input class="form-control" type="date" name="fecha_hasta" value="{{ filtros.fecha_hasta }}"></div>
-      <div class="col-md-2 d-flex gap-2"><button class="btn btn-primary flex-grow-1 icon-action" data-bs-toggle="tooltip" title="Aplicar filtros" aria-label="Buscar"><i class="bi bi-search"></i></button><a class="btn btn-outline-secondary icon-action" href="{{ url_for('demandas.mis_solicitudes') }}" data-bs-toggle="tooltip" title="Limpiar filtros" aria-label="Limpiar"><i class="bi bi-x-lg"></i></a></div>
+<div class="container py-4" style="max-width:980px">
+  <div class="d-flex justify-content-between align-items-center gap-3 mb-4">
+    <div><span class="eyebrow">ÁREA DEL CLIENTE</span><h2 class="fw-bold mb-1">Mis solicitudes</h2><p class="text-secondary mb-0">Selecciona una solicitud para consultar sus detalles y propuestas.</p></div>
+    <a class="btn btn-primary rounded-circle" href="{{ url_for('demandas.nueva_demanda') }}" title="Nueva solicitud" aria-label="Nueva solicitud"><i class="bi bi-plus-lg"></i></a>
+  </div>
+  {% if solicitudes %}
+    <div class="d-grid gap-3">
+    {% for demanda, total in solicitudes %}
+      <article class="card border-0 shadow-sm request-summary-card">
+        <a class="card-body text-decoration-none text-reset" href="{{ url_for('demandas.ver_matches', demanda_id=demanda.id) }}">
+          <div class="d-flex justify-content-between align-items-start gap-3">
+            <div class="min-w-0"><h5 class="fw-semibold mb-2">{{ demanda.titulo }}</h5><p class="text-secondary mb-2">{{ demanda.descripcion|truncate(220, True, '…') }}</p><small class="text-secondary"><i class="bi bi-calendar3 me-1"></i>{{ demanda.created_at.strftime('%d/%m/%Y') if demanda.created_at else '' }}</small></div>
+            <i class="bi bi-chevron-right text-primary mt-1"></i>
+          </div>
+        </a>
+        {% if demanda.estado in ['PUBLICADA'] %}
+        <div class="card-footer bg-transparent border-0 pt-0 pb-3 px-3">
+          <button class="btn btn-sm btn-outline-primary btn-editar-demanda" type="button" data-demanda-id="{{ demanda.id }}" data-titulo="{{ demanda.titulo|e }}" data-descripcion="{{ demanda.descripcion|e }}" aria-label="Actualizar solicitud" data-bs-toggle="tooltip" title="Actualizar solicitud"><i class="bi bi-pencil-square"></i></button>
+        </div>
+        {% endif %}
+      </article>
+    {% endfor %}
     </div>
-  </form>
-  {% if solicitudes %}<div class="table-responsive panel-card p-0"><table class="table table-hover align-middle mb-0 request-list"><thead><tr><th>Solicitud</th><th>Ubicación</th><th>Prestadores</th><th>Estado</th><th class="text-end">Acciones</th></tr></thead><tbody>{% for demanda, total in solicitudes %}<tr>
-<td><div class="fw-semibold">{{ demanda.titulo }}</div><small class="text-secondary">#{{ demanda.id }} · {{ demanda.created_at.strftime('%d/%m/%Y') if demanda.created_at else '' }}</small></td>
-<td class="small">{{ demanda.distrito }}, {{ demanda.ciudad }}</td><td><span class="badge text-bg-light border text-dark">{{ total }}</span></td>
-<td><span class="badge {% if demanda.estado in ['PUBLICADA','EN_MATCHING'] %}text-bg-success{% elif demanda.estado == 'CONFIRMADA' %}text-bg-success{% elif demanda.estado == 'EN_PROCESO' %}text-bg-primary{% elif demanda.estado == 'CANCELADA' %}text-bg-danger{% elif demanda.estado == 'COMPLETADA' %}text-bg-secondary{% else %}text-bg-light text-dark{% endif %}">{{ {'EN_MATCHING':'Publicada','PUBLICADA':'Publicada','CONFIRMADA':'Confirmada','EN_PROCESO':'En proceso','COMPLETADA':'Completada','CANCELADA':'Cancelada'}.get(demanda.estado, demanda.estado|replace('_',' ')|title) }}</span></td>
-<td><div class="d-flex justify-content-end gap-1">
-{% if demanda.estado == 'PUBLICADA' %}<button class="btn btn-sm btn-outline-warning icon-action btn-editar-demanda" type="button" data-demanda-id="{{ demanda.id }}" data-titulo="{{ demanda.titulo|e }}" data-descripcion="{{ demanda.descripcion|e }}" data-bs-toggle="tooltip" title="Actualizar solicitud" aria-label="Actualizar solicitud"><i class="bi bi-pencil-square"></i></button>{% endif %}
-{% if demanda.estado in ['PUBLICADA','EN_MATCHING'] %}<button class="btn btn-sm btn-outline-secondary icon-action btn-rebuscar" type="button" data-demanda-id="{{ demanda.id }}" data-bs-toggle="tooltip" title="Buscar prestadores nuevamente" aria-label="Buscar nuevamente"><i class="bi bi-arrow-repeat"></i></button>{% endif %}
-<a class="btn btn-sm btn-outline-primary icon-action" href="{{ url_for('demandas.ver_matches', demanda_id=demanda.id) }}" data-bs-toggle="tooltip" title="Ver detalle y prestadores" aria-label="Ver detalle"><i class="bi bi-eye"></i></a>
-{% if demanda.estado in ['PUBLICADA','EN_MATCHING','CONFIRMADA','EN_PROCESO'] %}<button class="btn btn-sm btn-outline-danger icon-action btn-cancel-demand" type="button" data-demanda-id="{{ demanda.id }}" data-bs-toggle="tooltip" title="Cancelar servicio" aria-label="Cancelar servicio"><i class="bi bi-x-circle"></i></button>{% endif %}
-</div></td></tr>{% endfor %}</tbody></table></div>
-  {% else %}<div class="empty-state card border-0 shadow-sm"><div class="card-body text-center py-5"><div class="empty-state-icon"><i class="bi bi-inbox"></i></div><h5 class="fw-bold mt-3">Todavía no tienes solicitudes</h5><p class="text-secondary">Cuando publiques una demanda, aparecerá aquí para que puedas consultar sus resultados.</p><a class="btn btn-primary" href="{{ url_for('demandas.nueva_demanda') }}">Crear solicitud</a></div></div>{% endif %}
+  {% else %}
+    <div class="card border-0 shadow-sm"><div class="card-body text-center py-5"><i class="bi bi-inbox display-5 text-secondary"></i><h5 class="fw-bold mt-3">Todavía no tienes solicitudes</h5><p class="text-secondary">Cuéntanos qué servicio necesitas y encontraremos profesionales compatibles.</p><a class="btn btn-primary" href="{{ url_for('demandas.nueva_demanda') }}">Crear solicitud</a></div></div>
+  {% endif %}
 </div>
 {% endblock %}
 {% block scripts %}
 <script>
-
 document.querySelectorAll('.btn-editar-demanda').forEach(button => {
-  button.addEventListener('click', async () => {
+  button.addEventListener('click', async event => {
+    event.preventDefault(); event.stopPropagation();
     const result = await Swal.fire({
-      title: 'Actualizar solicitud',
-      html: '<input id="editTitulo" class="swal2-input" maxlength="200"><textarea id="editDescripcion" class="swal2-textarea" placeholder="Describe lo que necesitas"></textarea>',
-      didOpen: () => {
-        document.getElementById('editTitulo').value = button.dataset.titulo || '';
-        document.getElementById('editDescripcion').value = button.dataset.descripcion || '';
-      },
-      focusConfirm: false, showCancelButton: true,
-      confirmButtonText: 'Guardar cambios', cancelButtonText: 'Volver',
-      preConfirm: () => {
-        const titulo = document.getElementById('editTitulo').value.trim();
-        const descripcion = document.getElementById('editDescripcion').value.trim();
-        if (titulo.length < 5 || descripcion.length < 10) {
-          Swal.showValidationMessage('Completa un título y una descripción de al menos 10 caracteres.');
-          return false;
-        }
-        return {titulo, descripcion};
-      }
+      title:'Actualizar solicitud',
+      html:'<input id="editTitulo" class="swal2-input" maxlength="200" placeholder="Nombre de la solicitud"><textarea id="editDescripcion" class="swal2-textarea" placeholder="Describe lo que necesitas"></textarea>',
+      didOpen:()=>{document.getElementById('editTitulo').value=button.dataset.titulo||'';document.getElementById('editDescripcion').value=button.dataset.descripcion||'';},
+      focusConfirm:false,showCancelButton:true,confirmButtonText:'Guardar cambios',cancelButtonText:'Cancelar',
+      preConfirm:()=>{const titulo=document.getElementById('editTitulo').value.trim(),descripcion=document.getElementById('editDescripcion').value.trim();if(titulo.length<5||descripcion.length<10){Swal.showValidationMessage('Completa un nombre y una descripción válida.');return false;}return {titulo,descripcion};}
     });
-    if (!result.isConfirmed) return;
-    button.disabled = true;
-    try {
-      const {response,data} = await apiFetch(`/demandas/${button.dataset.demandaId}/actualizar`, {
-        method:'POST', body:JSON.stringify(result.value)
-      });
-      if (!response.ok || !data.ok) throw new Error(data.message || 'No se pudo actualizar.');
-      await showAlert('success', data.message);
-      location.reload();
-    } catch(error) {
-      await showAlert('error', error.message);
-      button.disabled = false;
-    }
-  });
-});
-
-document.querySelectorAll('.btn-cancel-demand').forEach(button => {
-  button.addEventListener('click', async () => {
-    const motivos=['Ya no necesito el servicio','El proveedor no llegó','No llegamos a un acuerdo','Quiero reprogramarlo','Otro motivo'];
-    const confirm = await Swal.fire({title:'Cancelar servicio',html:`<p class="text-secondary small">Selecciona el motivo de la cancelación.</p><select id="cancelReason" class="swal2-select" style="width:85%">${motivos.map(m=>`<option value="${m}">${m}</option>`).join('')}</select><textarea id="cancelDetail" class="swal2-textarea" maxlength="500" placeholder="Describe el motivo..."></textarea>`,icon:'warning',showCancelButton:true,confirmButtonText:'Cancelar servicio',cancelButtonText:'Mejor no',focusConfirm:false,didOpen:()=>{const select=document.getElementById('cancelReason'),detail=document.getElementById('cancelDetail');detail.style.display='none';select.addEventListener('change',()=>detail.style.display=select.value==='Otro motivo'?'block':'none');},preConfirm:()=>{const motivo=document.getElementById('cancelReason').value,detalle=document.getElementById('cancelDetail').value.trim();if(motivo==='Otro motivo'&&detalle.length<5){Swal.showValidationMessage('Describe brevemente el motivo.');return false;}return {motivo,detalle};}});
-    if (!confirm.isConfirmed) return;
-    button.disabled = true;
-    try {
-      const {response,data}=await apiFetch(`/demandas/${button.dataset.demandaId}/cancelar`,{method:'POST',body:JSON.stringify(confirm.value)});
-      if(!response.ok||!data.ok) throw Error(data.message||'No se pudo cancelar.');
-      await showAlert('success',data.message); location.reload();
-    } catch(error) { await showAlert('error',error.message); button.disabled=false; }
-  });
-});
-
-document.querySelectorAll('.btn-rebuscar').forEach(button => {
-  button.addEventListener('click', async () => {
-    const original = button.innerHTML;
-    button.disabled = true;
-    button.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Buscando...';
-    try {
-      const {response, data} = await apiFetch(`/demandas/${button.dataset.demandaId}/buscar-matches`, {method:'POST'});
-      if (!response.ok || !data.ok) throw new Error(data.message || 'No se pudo actualizar la búsqueda.');
-      await showAlert('success', `Búsqueda actualizada. Se encontraron ${data.total_prestadores} prestador(es) compatibles.`);
-      window.location.href = data.resultado_url;
-    } catch (error) {
-      await showAlert('error', error.message || 'No se pudo completar la búsqueda.');
-      button.disabled = false;
-      button.innerHTML = original;
-    }
+    if(!result.isConfirmed)return;
+    button.disabled=true;
+    try{const {response,data}=await apiFetch(`/demandas/${button.dataset.demandaId}/actualizar`,{method:'POST',body:JSON.stringify(result.value)});if(!response.ok||!data.ok)throw Error(data.message||'No se pudo actualizar.');await showAlert('success',data.message);location.reload();}
+    catch(error){await showAlert('error',error.message);button.disabled=false;}
   });
 });
 </script>
+<style>.request-summary-card{border-radius:16px;overflow:hidden;transition:transform .18s,box-shadow .18s}.request-summary-card:hover{transform:translateY(-2px);box-shadow:0 12px 28px rgba(20,35,65,.09)!important}.request-summary-card>a:hover h5{color:var(--brand-2)}</style>
 {% endblock %}

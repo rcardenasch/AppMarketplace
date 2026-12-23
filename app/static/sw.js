@@ -45,3 +45,33 @@ self.addEventListener('fetch', event => {
     }).catch(() => caches.match(request)));
   }
 });
+
+// Web Push: permite mostrar avisos incluso cuando Chamba no está abierta.
+self.addEventListener('push', event => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch (_) { data = {body: event.data ? event.data.text() : ''}; }
+  const title = data.title || 'Chamba';
+  const options = {
+    body: data.body || 'Tienes una nueva notificación.',
+    icon: '/static/icons/chamba-192.png',
+    badge: '/static/icons/chamba-192.png',
+    tag: data.tag || 'chamba-chat-' + Date.now(),
+    renotify: true,
+    data: {url: data.url || '/'}
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const target = new URL(event.notification.data && event.notification.data.url || '/', self.location.origin).href;
+  event.waitUntil(clients.matchAll({type:'window', includeUncontrolled:true}).then(windowClients => {
+    for (const client of windowClients) {
+      if (client.url.startsWith(self.location.origin) && 'focus' in client) {
+        client.navigate(target);
+        return client.focus();
+      }
+    }
+    return clients.openWindow(target);
+  }));
+});

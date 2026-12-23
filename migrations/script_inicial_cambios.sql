@@ -1945,7 +1945,7 @@ CREATE INDEX IF NOT EXISTS ix_eventos_destinatario_no_leido
 CREATE INDEX IF NOT EXISTS ix_calificaciones_prestador
     ON calificaciones (prestador_id, created_at DESC);
 
---
+--el 18/12/2026
 -- Ejecutar una sola vez en PostgreSQL después de realizar backup.
 ALTER TABLE contratos
     ADD COLUMN IF NOT EXISTS pagado BOOLEAN NOT NULL DEFAULT FALSE;
@@ -1987,6 +1987,24 @@ CREATE INDEX IF NOT EXISTS ix_pagos_estado ON pagos(estado);
 UPDATE demandas
 SET estado = 'PUBLICADA'
 WHERE estado = 'EN_MATCHING';
+
+-- el 19/12/2026
+-- Suscripciones Web Push por usuario y dispositivo.
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+    id BIGSERIAL PRIMARY KEY,
+    usuario_id BIGINT NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    endpoint TEXT NOT NULL UNIQUE,
+    p256dh VARCHAR(255) NOT NULL,
+    auth VARCHAR(255) NOT NULL,
+    user_agent VARCHAR(500),
+    created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ix_push_subscriptions_usuario_id
+    ON push_subscriptions(usuario_id);
+
+-- Imagen personalizable para las categorías del catálogo de Chamba.
+ALTER TABLE categorias ADD COLUMN IF NOT EXISTS imagen_url VARCHAR(500);
 
 
 select * from usuarios;

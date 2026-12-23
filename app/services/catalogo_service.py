@@ -62,6 +62,7 @@ class CatalogoService:
         categoria.descripcion = (datos.get("descripcion") or "").strip() or None
         categoria.activo = bool(datos.get("activo", True))
         categoria.icono = icono
+        categoria.imagen_url = (datos.get("imagen_url") or "").strip() or None
         db.session.add(categoria)
         db.session.flush()
 

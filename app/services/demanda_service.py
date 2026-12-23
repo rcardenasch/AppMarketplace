@@ -106,7 +106,7 @@ class DemandaService:
                 raise ValueError("No se encontró la solicitud.")
             if cliente_id is not None and demanda.cliente_id != cliente_id:
                 raise PermissionError("No tienes permiso para actualizar esta solicitud.")
-            if demanda.estado in {"CANCELADA", "COMPLETADA", "ASIGNADA", "CONFIRMADA", "EN_PROCESO"}:
+            if demanda.estado in {"CANCELADA", "COMPLETADA", "ASIGNADA", "EN_PROCESO"}:
                 raise ValueError("No se pueden buscar prestadores para una solicitud cerrada o ya asignada.")
  
             if demanda.embedding is None or len(demanda.embedding) == 0:

@@ -1,7 +1,7 @@
 from typing import Optional
 from datetime import datetime
 
-from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, url_for, session
 from flask_login import current_user, login_required
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import or_
@@ -32,12 +32,28 @@ class DemandaRequest(BaseModel):
 
 
 @demandas_bp.route("/nueva", methods=["GET", "POST"])
-@login_required
-@roles_required("CLIENTE")
 def nueva_demanda():
     categorias = Categoria.query.filter_by(activo=True).order_by(Categoria.nombre).all()
     servicios = Servicio.query.filter_by(activo=True).order_by(Servicio.nombre).all()
+    if current_user.is_authenticated and not current_user.has_role("CLIENTE"):
+        return redirect(url_for("index"))
     if request.method == "POST":
+        if not current_user.is_authenticated:
+            session["demanda_pendiente"] = {
+                "categoria_id": request.form.get("categoria_id"),
+                "servicio_id": request.form.get("servicio_id") or None,
+                "titulo": request.form.get("titulo", ""),
+                "descripcion": request.form.get("descripcion", ""),
+                "departamento": request.form.get("departamento", "Ayacucho"),
+                "provincia": request.form.get("provincia", ""),
+                "ciudad": request.form.get("ciudad", ""),
+                "distrito": request.form.get("distrito", ""),
+                "direccion": request.form.get("direccion", ""),
+                "referencia": request.form.get("referencia", ""),
+                "latitud": request.form.get("latitud") or None,
+                "longitud": request.form.get("longitud") or None,
+            }
+            return redirect(url_for("auth.login", next=url_for("demandas.confirmar_demanda")))
         try:
             datos = {
                 "categoria_id": request.form.get("categoria_id"),
@@ -65,6 +81,41 @@ def nueva_demanda():
             current_app.logger.exception("Error al registrar demanda")
             flash("No fue posible registrar la solicitud. Inténtalo nuevamente.", "danger")
     return render_template("demandas/nueva.html", categorias=categorias, servicios=servicios)
+
+
+@demandas_bp.post("/preparar")
+def preparar_demanda():
+    """Guarda temporalmente la solicitud del visitante hasta que inicie sesión."""
+    payload = request.get_json(silent=True) or {}
+    required = ("categoria_id", "titulo", "descripcion", "ciudad", "distrito")
+    if any(not str(payload.get(key) or "").strip() for key in required):
+        return jsonify(ok=False, message="Completa los datos obligatorios de tu solicitud."), 400
+    session["demanda_pendiente"] = payload
+    session.modified = True
+    return jsonify(ok=True, login_url=url_for("auth.login", next=url_for("demandas.confirmar_demanda")))
+
+
+@demandas_bp.route("/confirmar", methods=["GET", "POST"])
+@login_required
+@roles_required("CLIENTE")
+def confirmar_demanda():
+    datos = session.get("demanda_pendiente")
+    if not datos:
+        flash("No hay una solicitud pendiente por confirmar.", "warning")
+        return redirect(url_for("demandas.nueva_demanda"))
+    if request.method == "POST":
+        try:
+            resultado = DemandaService.crear_demanda(datos, cliente_id=current_user.id)
+            session.pop("demanda_pendiente", None)
+            flash("Solicitud publicada. Encontramos {} prestadores compatibles.".format(
+                resultado["total_prestadores"]), "success")
+            return redirect(url_for("demandas.ver_matches", demanda_id=resultado["demanda_id"]))
+        except ValueError as exc:
+            flash(str(exc), "warning")
+        except Exception:
+            current_app.logger.exception("Error al confirmar demanda pendiente")
+            flash("No fue posible publicar la solicitud. Revisa los datos e inténtalo nuevamente.", "danger")
+    return render_template("demandas/confirmar.html", datos=datos)
 
 
 @demandas_bp.get("/mis-solicitudes")
@@ -121,7 +172,7 @@ def cancelar_demanda(demanda_id):
         demanda = Demanda.query.filter_by(id=demanda_id, cliente_id=current_user.id).with_for_update().first()
         if not demanda:
             return jsonify(ok=False, message="No se encontró la demanda o no tienes permiso."), 404
-        if demanda.estado not in ("PUBLICADA", "EN_MATCHING", "CONFIRMADA", "EN_PROCESO"):
+        if demanda.estado not in ("PUBLICADA", "EN_MATCHING", "ASIGNADA", "EN_PROCESO"):
             return jsonify(ok=False, message="Esta solicitud ya está cerrada y no se puede cancelar."), 409
 
         payload = request.get_json(silent=True) or {}
@@ -150,9 +201,9 @@ def cancelar_demanda(demanda_id):
 
         for match in Matching.query.filter_by(demanda_id=demanda.id).with_for_update().all():
             if match.estado == "ACEPTADO":
-                match.estado = "CANCELADO_CLIENTE"
-            elif match.estado not in ("CANCELADO", "CANCELADO_CLIENTE", "CANCELADO_PRESTADOR"):
-                match.estado = "CANCELADO"
+                match.estado = "RECHAZADO"
+            elif match.estado not in ("RECHAZADO", "EXPIRADO"):
+                match.estado = "RECHAZADO"
         from app.models import Contrato
         contrato = Contrato.query.filter_by(demanda_id=demanda.id).first()
         if contrato and not contrato.calificacion:
@@ -177,8 +228,6 @@ def _embedding_catalogo(texto):
 
 
 @demandas_bp.post("/api/clasificar-necesidad")
-@login_required
-@roles_required("CLIENTE")
 def clasificar_necesidad():
     """Sugiere categoría/servicio solo si la confianza supera el umbral."""
     texto = (request.get_json(silent=True) or {}).get("texto", "").strip()
@@ -323,8 +372,8 @@ def ver_matches(demanda_id):
         .join(PerfilProfesional, PerfilProfesional.id == Matching.perfil_id)
         .join(Usuario, Usuario.id == PerfilProfesional.usuario_id)
         .filter(Matching.demanda_id == demanda.id)
-        .filter(Matching.estado.notin_(["CANCELADO", "CANCELADO_CLIENTE", "CANCELADO_PRESTADOR"]))
-        .filter(Matching.estado == "ACEPTADO" if demanda.estado in ("CONFIRMADA", "EN_PROCESO", "COMPLETADA") else True)
+        .filter(Matching.estado.notin_(["RECHAZADO", "EXPIRADO"]))
+        .filter(Matching.estado == "ACEPTADO" if demanda.estado in ("ASIGNADA", "EN_PROCESO", "COMPLETADA") else True)
         .order_by(Matching.score.desc())
         .all()
     )
@@ -369,8 +418,8 @@ def mis_oportunidades():
     query = (db.session.query(Matching, Demanda)
         .join(Demanda, Demanda.id == Matching.demanda_id)
         .filter(Matching.perfil_id == perfil.id,
-            Demanda.estado.in_(["PUBLICADA", "EN_MATCHING", "CONFIRMADA", "EN_PROCESO", "COMPLETADA", "CANCELADA"]),
-            Matching.estado.in_(["PENDIENTE", "NOTIFICADO", "PROPUESTO", "ACEPTADO", "CANCELADO_PRESTADOR", "CANCELADO_CLIENTE", "CANCELADO"])))
+            Demanda.estado.in_(["PUBLICADA", "EN_MATCHING", "ASIGNADA", "EN_PROCESO", "COMPLETADA", "CANCELADA"]),
+            Matching.estado.in_(["PENDIENTE", "NOTIFICADO", "ACEPTADO", "RECHAZADO", "EXPIRADO"])))
     categoria_id = request.args.get("categoria_id", type=int)
     fecha_desde, fecha_hasta = request.args.get("fecha_desde"), request.args.get("fecha_hasta")
     if categoria_id:

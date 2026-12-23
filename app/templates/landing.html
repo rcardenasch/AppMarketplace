@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Chamba | Encuentra y ofrece servicios{% endblock %}
+{% block main_class %}landing-page{% endblock %}
+{% block content %}
+<main class="landing-wrap">
+  <section class="landing-hero">
+    <div class="landing-hero-glow landing-glow-a"></div><div class="landing-hero-glow landing-glow-b"></div>
+    <div class="landing-hero-content">
+      <span class="landing-eyebrow"><i class="bi bi-stars"></i> CHAMBA · SERVICIOS Y OPORTUNIDADES</span>
+      <h1>Lo que necesitas,<br><span>lo encuentras en Chamba.</span></h1>
+      <p>Conectamos personas que necesitan un servicio con profesionales y proveedores listos para ayudar. Publica lo que necesitas, encuentra opciones y coordina en un solo lugar.</p>
+      <div class="landing-cta-row">
+        <a class="landing-cta landing-cta-primary" href="{{ url_for('demandas.nueva_demanda') }}"><i class="bi bi-search"></i><span><strong>Soy cliente</strong><small>Quiero contratar un servicio</small></span><i class="bi bi-arrow-up-right"></i></a>
+        <a class="landing-cta landing-cta-provider" href="{{ url_for('auth.registro', rol='PRESTADOR') }}"><i class="bi bi-briefcase"></i><span><strong>Soy proveedor</strong><small>Quiero ofrecer mis servicios</small></span><i class="bi bi-arrow-up-right"></i></a>
+      </div>
+      <div class="landing-trust-row"><span><i class="bi bi-check-circle-fill"></i> Solicitudes sencillas</span><span><i class="bi bi-geo-alt-fill"></i> Profesionales cerca de ti</span><span><i class="bi bi-chat-dots-fill"></i> Contacto directo</span></div>
+    </div>
+    <div class="landing-hero-art" aria-hidden="true">
+      <div class="landing-art-orbit orbit-one"></div><div class="landing-art-orbit orbit-two"></div>
+      <div class="landing-art-card art-card-main"><div class="art-card-icon"><i class="bi bi-house-gear-fill"></i></div><span>¿Qué necesitas hoy?</span><strong>Encuentra a la persona indicada.</strong><div class="art-card-pills"><i class="bi bi-lightning-charge-fill"></i> Fácil <i class="bi bi-shield-check"></i> Confiable</div></div>
+      <div class="landing-art-float float-top"><i class="bi bi-tools"></i><span>Servicios profesionales</span></div>
+      <div class="landing-art-float float-bottom"><i class="bi bi-stars"></i><span>Talento local</span></div>
+    </div>
+  </section>
+
+  <section class="landing-categories-section">
+    <div class="landing-section-heading"><div><span class="landing-section-kicker">EXPLORA CHAMBA</span><h2>Todo lo que puedes encontrar</h2><p>Descubre categorías y encuentra el servicio que necesitas.</p></div><a href="{{ url_for('demandas.nueva_demanda') }}">Ver servicios <i class="bi bi-arrow-right"></i></a></div>
+    {% if categorias %}
+    <div class="category-marquee" aria-label="Categorías disponibles">
+      <div class="category-marquee-track">
+        {% for vuelta in range(2) %}{% for categoria in categorias %}
+        <a class="landing-category-card" href="{{ url_for('demandas.nueva_demanda') }}">
+          <span class="landing-category-icon"><i class="{{ categoria.icono or 'bi bi-grid' }}"></i></span>
+          <span class="landing-category-name">{{ categoria.nombre }}</span>
+          <i class="bi bi-arrow-up-right landing-category-arrow"></i>
+        </a>
+        {% endfor %}{% endfor %}
+      </div>
+    </div>
+    {% else %}<div class="landing-empty-categories">Pronto encontrarás nuevas categorías de servicios.</div>{% endif %}
+  </section>
+
+  <section class="landing-how-section">
+    <div class="landing-section-heading centered"><div><span class="landing-section-kicker">ASÍ DE FÁCIL</span><h2>Chamba conecta necesidades con soluciones</h2><p>Una plataforma para contratar o hacer crecer tu trabajo.</p></div></div>
+    <div class="landing-how-grid">
+      <article class="landing-how-card"><span>01</span><i class="bi bi-chat-square-text"></i><h3>Cuéntanos qué necesitas</h3><p>Describe el trabajo, elige dónde lo necesitas y envía tu solicitud.</p></article>
+      <article class="landing-how-card"><span>02</span><i class="bi bi-people"></i><h3>Conecta con profesionales</h3><p>Recibe propuestas de proveedores que ofrecen el servicio que buscas.</p></article>
+      <article class="landing-how-card"><span>03</span><i class="bi bi-check2-circle"></i><h3>Coordina y concreta</h3><p>Revisa las opciones, conversa y coordina los detalles del trabajo.</p></article>
+    </div>
+    <div class="landing-provider-banner"><div class="provider-banner-icon"><i class="bi bi-rocket-takeoff"></i></div><div><span>¿OFRECES SERVICIOS?</span><h3>Haz que más personas encuentren tu trabajo.</h3><p>Registra tu perfil, selecciona tus especialidades y publica los servicios que realizas.</p></div><a href="{{ url_for('auth.registro', rol='PRESTADOR') }}">Registrarme como proveedor <i class="bi bi-arrow-right"></i></a></div>
+  </section>
+  <footer class="landing-footer"><img src="{{ url_for('static', filename='img/Chamba_icono.png') }}" alt="Chamba"><strong>Chamba</strong><span>Conectando talento con oportunidades.</span><a href="{{ url_for('auth.login') }}">Iniciar sesión</a></footer>
+</main>
+{% endblock %}
+{% block scripts %}<script>document.querySelectorAll('.category-marquee').forEach(el=>{el.addEventListener('mouseenter',()=>el.classList.add('paused'));el.addEventListener('mouseleave',()=>el.classList.remove('paused'));});</script>{% endblock %}

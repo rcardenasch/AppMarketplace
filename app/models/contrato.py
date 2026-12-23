@@ -17,3 +17,10 @@ class Contrato(db.Model):
     demanda = db.relationship("Demanda", backref=db.backref("contrato", uselist=False))
     prestador = db.relationship("Usuario", foreign_keys=[prestador_id])
     calificacion = db.relationship("Calificacion", back_populates="contrato", uselist=False)
+
+    __table_args__ = (
+        db.CheckConstraint(
+            "estado IN ('PENDIENTE','ACEPTADO','EN_PROCESO','COMPLETADO','CANCELADO')",
+            name="ck_contratos_estado_valido",
+        ),
+    )
