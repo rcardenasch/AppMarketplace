@@ -120,7 +120,17 @@
           <td>{{ c.fecha_emision.strftime('%d/%m/%Y') if c.fecha_emision else '—' }}</td>
           <td>{{ c.fecha_vencimiento.strftime('%d/%m/%Y') if c.fecha_vencimiento else 'Sin vencimiento' }}</td>
           <td><span class="badge status-{{ c.estado|lower }}">{{ c.estado }}</span></td>
-          <td>{% if c.documento_path %}<a class="btn btn-sm btn-outline-primary" href="{{ url_for('prestadores.descargar_mi_documento', certificacion_id=c.id) }}"><i class="bi bi-download"></i> Descargar</a>{% else %}—{% endif %}</td>
+          <td>
+          {% if c.documento_path %}
+              <a class="btn btn-sm btn-outline-primary" 
+                href="{{ url_for('prestadores.descargar_mi_documento', certificacion_id=c.id) }}"
+                data-bs-toggle="tooltip" data-bs-placement="top" title="Descargar">
+                  <i class="bi bi-download"></i>
+              </a>
+          {% else %}
+              —
+          {% endif %}
+      </td>
           <td class="small text-secondary">{{ c.observaciones_admin or '—' }}</td>
         </tr>
       {% endfor %}

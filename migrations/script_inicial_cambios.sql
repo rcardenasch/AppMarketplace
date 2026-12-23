@@ -2020,11 +2020,12 @@ select * from certificaciones;
 select * from auditoria; 
 select * from contratos;
 select * from pagos;
+select * from demandas order by 1 desc;
 
 select pp.descripcion,s.categoria_id,s.nombre from perfil_profesional pp 
 inner join perfil_servicios ps on pp.id=ps.perfil_id
 inner join servicios s on ps.servicio_id=s.id
 ;
 
--- Actualizado: 18/12/2026
+-- Actualizado al: 23/12/2026
 
