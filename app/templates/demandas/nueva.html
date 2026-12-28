@@ -6,7 +6,6 @@
     <h2 class="fw-bold mb-1">¿Qué servicio necesitas?</h2>
     <a class="btn btn-outline-secondary" href="{{ url_for('index') }}"><i class="bi bi-arrow-left me-1"></i></a>      
   </div>
-  <p class="text-secondary mb-0">Selecciona una categoría o escribe tu necesidad en una sola frase. Identificaremos la categoría y el servicio del catálogo..</p>
   <div class="wizard-stepper mb-4" id="demanda-stepper">
     {% for label in ['Necesidad','Servicio','Ubicación','Confirmar'] %}
       <div class="wizard-step {% if loop.first %}active{% endif %}" data-step="{{ loop.index }}">
@@ -24,7 +23,7 @@
         <!-- PASO 1: CATEGORÍAS EN TARJETAS. NO SE UTILIZA SELECT -->
         <section class="wizard-panel active" data-panel="1">
           <textarea class="form-control form-control-lg mb-2" id="necesidad-rapida" rows="3" maxlength="1000" placeholder="Ej. Necesito reparar una fuga de agua en el baño de mi casa..."></textarea>
-          <div id="clasificacion-feedback" class="small mb-3 text-secondary" aria-live="polite">La categoría y el servicio sugeridos aparecerán aquí.</div>
+          <div id="clasificacion-feedback" class="small mb-3 text-secondary" aria-live="polite"></div>
           <div class="category-banner-wrap mb-3 d-none" aria-label="Categorías">
             <div class="category-banner-viewport" id="categoryBannerViewport">
               <div class="category-banner-track" id="categoryBannerTrack">
