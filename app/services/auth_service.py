@@ -153,13 +153,6 @@ class AuthService:
             raise ValueError("La contraseña debe tener al menos 10 caracteres.")
         if Usuario.query.filter_by(email=email).first():
             raise ValueError("Ya existe una cuenta con ese correo. Inicia sesión y agrega el otro modo desde tu cuenta.")
-        if rol == "PRESTADOR":
-            descripcion = (datos.get("descripcion") or "").strip()
-            if len(descripcion) < 10:
-                raise ValueError("Describe tu experiencia y los servicios que ofreces (mínimo 10 caracteres).")
-            if not datos.get("categoria_ids"):
-                raise ValueError("Selecciona al menos una especialidad para tu perfil de prestador.")
-
         try:
             usuario = Usuario(
                 nombres=nombres,
@@ -189,11 +182,6 @@ class AuthService:
         datos = datos or {}
         if rol not in cls.ROLES_PUBLICOS:
             raise ValueError("Solo puedes agregar los roles CLIENTE o PRESTADOR.")
-        if rol == "PRESTADOR" and not usuario.has_role("PRESTADOR"):
-            if len((datos.get("descripcion") or "").strip()) < 10:
-                raise ValueError("Describe tu experiencia y los servicios que ofreces (mínimo 10 caracteres).")
-            if not datos.get("categoria_ids"):
-                raise ValueError("Selecciona al menos una especialidad para tu perfil de prestador.")
         try:
             if usuario.has_role(rol):
                 if rol == "PRESTADOR" and usuario.perfil_profesional is None:

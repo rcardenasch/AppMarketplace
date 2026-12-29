@@ -26,7 +26,7 @@
     <div class="category-marquee" aria-label="Categorías disponibles">
       <div class="category-marquee-track">
         {% for vuelta in range(2) %}{% for categoria in categorias %}
-        <a class="landing-category-card" href="{{ url_for('demandas.nueva_demanda') }}">
+        <a class="landing-category-card" href="{{ url_for('demandas.nueva_demanda', categoria_id=categoria.id) }}">
           <span class="landing-category-icon"><i class="{{ categoria.icono or 'bi bi-grid' }}"></i></span>
           <span class="landing-category-name">{{ categoria.nombre }}</span>
           <i class="bi bi-arrow-up-right landing-category-arrow"></i>
@@ -50,6 +50,7 @@
 {% endblock %}
 {% block scripts %}
 <script>
+(() => {
 document.querySelectorAll('.category-marquee').forEach(el=>{el.addEventListener('mouseenter',()=>el.classList.add('paused'));
 el.addEventListener('mouseleave',()=>el.classList.remove('paused'));});
 
@@ -103,5 +104,5 @@ el.addEventListener('mouseleave',()=>el.classList.remove('paused'));});
     requestAnimationFrame(draw);
   }
   resize(); window.addEventListener('resize', resize, {passive:true}); draw();
-
+})();
 </script>{% endblock %}

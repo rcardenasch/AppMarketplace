@@ -19,6 +19,7 @@ demandas_bp = Blueprint("demandas", __name__, url_prefix="/demandas")
 class DemandaRequest(BaseModel):
     categoria_id: int = Field(gt=0)
     servicio_id: Optional[int] = None
+    prestador_id: Optional[int] = Field(default=None, gt=0)
     titulo: str = Field(min_length=5, max_length=200)
     descripcion: str = Field(min_length=10)
     departamento: Optional[str] = Field(default="Ayacucho", max_length=100)
@@ -52,6 +53,7 @@ def nueva_demanda():
                 "referencia": request.form.get("referencia", ""),
                 "latitud": request.form.get("latitud") or None,
                 "longitud": request.form.get("longitud") or None,
+                "prestador_id": request.form.get("prestador_id") or None,
             }
             return redirect(url_for("auth.login", next=url_for("demandas.confirmar_demanda")))
         try:
@@ -68,6 +70,7 @@ def nueva_demanda():
                 "referencia": request.form.get("referencia", ""),
                 "latitud": request.form.get("latitud") or None,
                 "longitud": request.form.get("longitud") or None,
+                "prestador_id": request.form.get("prestador_id") or None,
             }
             resultado = DemandaService.crear_demanda(datos, cliente_id=current_user.id)
             demanda = db.session.get(Demanda, resultado["demanda_id"])
@@ -80,7 +83,16 @@ def nueva_demanda():
         except Exception:
             current_app.logger.exception("Error al registrar demanda")
             flash("No fue posible registrar la solicitud. Inténtalo nuevamente.", "danger")
-    return render_template("demandas/nueva.html", categorias=categorias, servicios=servicios)
+    categoria_inicial = request.args.get("categoria_id", type=int)
+    if categoria_inicial and not any(c.id == categoria_inicial for c in categorias):
+        categoria_inicial = None
+    prestador_inicial = request.args.get("prestador_id", type=int)
+    if prestador_inicial:
+        perfil = PerfilProfesional.query.filter_by(id=prestador_inicial, estado="ACTIVO").first()
+        if not perfil:
+            prestador_inicial = None
+    return render_template("demandas/nueva.html", categorias=categorias, servicios=servicios,
+                           categoria_inicial=categoria_inicial, prestador_inicial=prestador_inicial)
 
 
 @demandas_bp.post("/preparar")

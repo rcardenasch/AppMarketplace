@@ -74,6 +74,32 @@ class DemandaService:
 
             # Un único motor de matching evita que la ruta y el servicio tengan reglas diferentes.
             prestadores = MatchingService.generar_matches(demanda, limite=10)
+            prestador_seleccionado = datos.get("prestador_id")
+            if prestador_seleccionado not in (None, ""):
+                try:
+                    prestador_seleccionado = int(prestador_seleccionado)
+                except (TypeError, ValueError):
+                    raise ValueError("El prestador seleccionado no es válido.")
+                perfil_directo = db.session.get(PerfilProfesional, prestador_seleccionado)
+                if (not perfil_directo or perfil_directo.estado != "ACTIVO" or
+                        not any(c.id == categoria_id and c.activo for c in perfil_directo.categorias)):
+                    raise ValueError("El prestador elegido ya no está disponible para esa categoría.")
+                match_directo = Matching.query.filter_by(demanda_id=demanda.id, perfil_id=perfil_directo.id).first()
+                if match_directo is None:
+                    match_directo = Matching(demanda_id=demanda.id, perfil_id=perfil_directo.id,
+                                             similitud=1, reputacion=1, proximidad=1, score=1, estado="PENDIENTE")
+                    db.session.add(match_directo)
+                elif match_directo.estado in ("RECHAZADO", "EXPIRADO"):
+                    match_directo.estado = "PENDIENTE"
+                    match_directo.score = 1
+                if not any(c.get("perfil_id") == perfil_directo.id for c in prestadores):
+                    prestadores.insert(0, {"perfil_id": perfil_directo.id, "usuario_id": perfil_directo.usuario_id,
+                                           "nombre": perfil_directo.usuario.nombre_completo,
+                                           "descripcion": perfil_directo.descripcion or "",
+                                           "ciudad": perfil_directo.ciudad, "distrito": perfil_directo.distrito,
+                                           "puntuacion": float(perfil_directo.puntuacion or 0),
+                                           "trabajos_completados": perfil_directo.trabajos_completados or 0,
+                                           "score": 1.0, "distancia_km": None})
             # Aviso prioritario para cada prestador que recibe una oportunidad nueva.
             for candidato in prestadores:
                 match = Matching.query.filter_by(demanda_id=demanda.id, perfil_id=candidato["perfil_id"]).first()

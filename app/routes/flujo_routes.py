@@ -54,10 +54,14 @@ def _evento(demanda_id, matching_id, destinatario_id, tipo, mensaje):
 @flujo_bp.post("/matches/<int:matching_id>/aceptar")
 @roles_required("CLIENTE")
 def aceptar_prestador(matching_id):
-    match = db.session.get(Matching, matching_id)
+    # Bloqueamos ambas filas para impedir que dos prestadores sean asignados
+    # simultáneamente a la misma demanda.
+    match = Matching.query.filter_by(id=matching_id).with_for_update().first()
     if not match:
         abort(404)
-    demanda = db.session.get(Demanda, match.demanda_id)
+    demanda = Demanda.query.filter_by(id=match.demanda_id).with_for_update().first()
+    if not demanda:
+        abort(404)
     if demanda.cliente_id != current_user.id:
         abort(403)
     if demanda.estado not in ("PUBLICADA", "EN_MATCHING") or match.estado not in ("PENDIENTE", "NOTIFICADO"):
@@ -78,10 +82,16 @@ def aceptar_prestador(matching_id):
     match.estado = "ACEPTADO"
     demanda.estado = "ASIGNADA"
     perfil = db.session.get(PerfilProfesional, match.perfil_id)
-    contrato = Contrato.query.filter_by(demanda_id=demanda.id).first()
+    if not perfil or perfil.estado != "ACTIVO":
+        db.session.rollback()
+        return jsonify(ok=False, message="El prestador ya no está disponible."), 409
+    contrato = Contrato.query.filter_by(demanda_id=demanda.id).with_for_update().first()
     if contrato is None:
-        db.session.add(Contrato(demanda_id=demanda.id, prestador_id=perfil.usuario_id,
-                                monto=monto_acordado, estado="ACEPTADO", fecha_inicio=None))
+        contrato = Contrato(
+            demanda_id=demanda.id, prestador_id=perfil.usuario_id,
+            monto=monto_acordado, estado="ACEPTADO", fecha_inicio=None, fecha_fin=None
+        )
+        db.session.add(contrato)
     elif not contrato.calificacion:
         contrato.prestador_id = perfil.usuario_id
         contrato.monto = monto_acordado
@@ -103,13 +113,29 @@ def iniciar_servicio(matching_id):
     if not perfil or not match or match.perfil_id != perfil.id:
         return jsonify(ok=False, message="No se encontró el servicio o no tienes permiso."), 404
     demanda = Demanda.query.filter_by(id=match.demanda_id).with_for_update().first()
-    if not demanda or match.estado != "ACEPTADO" or demanda.estado != "ASIGNADA":
+    if not demanda or match.estado != "ACEPTADO":
         return jsonify(ok=False, message="Solo puedes iniciar un servicio confirmado."), 409
+
+    # PENDIENTE pertenece a Matching, nunca al ciclo de vida de Demanda.
+    # Si una instalación antigua dejó la demanda con ese valor, la aceptamos
+    # únicamente si existe un matching ya aceptado y lo normalizamos al iniciar.
+    estados_iniciables = {"ASIGNADA", "EN_PROCESO", "PENDIENTE"}
+    if demanda.estado not in estados_iniciables:
+        return jsonify(ok=False, message="La solicitud no está asignada a este prestador."), 409
+
     demanda.estado = "EN_PROCESO"
-    contrato = Contrato.query.filter_by(demanda_id=demanda.id).first()
-    if contrato:
+    contrato = Contrato.query.filter_by(demanda_id=demanda.id).with_for_update().first()
+    if contrato is None:
+        contrato = Contrato(
+            demanda_id=demanda.id, prestador_id=perfil.usuario_id,
+            monto=0, estado="EN_PROCESO", fecha_inicio=datetime.utcnow()
+        )
+        db.session.add(contrato)
+    else:
+        contrato.prestador_id = perfil.usuario_id
         contrato.estado = "EN_PROCESO"
         contrato.fecha_inicio = datetime.utcnow()
+        contrato.fecha_fin = None
     _evento(demanda.id, match.id, demanda.cliente_id, "INICIO_SERVICIO",
             f"El prestador inició el servicio «{demanda.titulo}».")
     db.session.commit()
@@ -259,6 +285,8 @@ def cancelar_servicio_prestador(matching_id):
             contrato.estado = "CANCELADO"
             contrato.fecha_fin = datetime.utcnow()
         demanda.estado = "PUBLICADA"
+        # El contrato cancelado no debe quedar como PENDIENTE: el siguiente matching
+        # creará/actualizará una nueva asignación y el estado se sincronizará al iniciar.
         db.session.add(EventoDemanda(
             demanda_id=demanda.id,
             matching_id=match.id,
@@ -403,17 +431,20 @@ def api_monitoreo():
 @flujo_bp.post("/demandas/<int:demanda_id>/completar")
 @roles_required("CLIENTE")
 def completar_demanda(demanda_id):
-    demanda = db.session.get(Demanda, demanda_id)
-    if not demanda or demanda.cliente_id != current_user.id:
+    demanda = Demanda.query.filter_by(id=demanda_id, cliente_id=current_user.id).with_for_update().first()
+    if not demanda:
         abort(404)
     if demanda.estado != "EN_PROCESO":
         return jsonify(ok=False, message="Solo puedes concluir una solicitud en proceso."), 409
+
+    match = Matching.query.filter_by(demanda_id=demanda.id, estado="ACEPTADO").with_for_update().first()
+    contrato = Contrato.query.filter_by(demanda_id=demanda.id).with_for_update().first()
+    if not match or not contrato:
+        return jsonify(ok=False, message="No se encontró una contratación activa para finalizar este servicio."), 409
+
     demanda.estado = "COMPLETADA"
-    contrato = Contrato.query.filter_by(demanda_id=demanda.id).first()
-    if contrato:
-        contrato.estado = "COMPLETADO"
-        contrato.fecha_fin = datetime.utcnow()
-    match = Matching.query.filter_by(demanda_id=demanda.id, estado="ACEPTADO").first()
+    contrato.estado = "COMPLETADO"
+    contrato.fecha_fin = datetime.utcnow()
     if match:
         perfil = db.session.get(PerfilProfesional, match.perfil_id)
         if perfil:

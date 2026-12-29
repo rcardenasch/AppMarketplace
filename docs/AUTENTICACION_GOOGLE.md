@@ -69,3 +69,16 @@ Si el correo Google ya pertenece a una cuenta local, no se fusionan cuentas auto
 7. Probar un usuario desactivado y confirmar que no puede iniciar sesión.
 
 Facebook, Apple y Microsoft todavía no están habilitados; el modelo de identidades permite agregarlos después, pero cada proveedor necesita su propia configuración y callback validado.
+
+
+## Despliegue detrás de proxy / túnel de VS Code
+
+Google valida que `redirect_uri` coincida exactamente con una URI autorizada en Google Cloud Console. Un túnel o proxy puede cambiar host y protocolo; por eso no se debe registrar una URL dinámica de `localhost` si el navegador está usando una URL pública.
+
+1. Configura `PUBLIC_BASE_URL` con la URL pública estable del túnel/despliegue.
+2. Configura `GOOGLE_REDIRECT_URI` con `https://TU_HOST_PUBLICO/google/callback` (sin barra final).
+3. Registra exactamente esa URI en Google Cloud Console > APIs y servicios > Credenciales > Cliente OAuth > URI de redireccionamiento autorizados.
+4. Mantén `ProxyFix` limitado a la cantidad real de proxies confiables (`PROXY_FIX_X_*`). No aceptes cabeceras `X-Forwarded-*` de clientes directos en producción.
+5. Para probar localmente, usa un cliente OAuth/URI distinto para `http://localhost:5000/google/callback`; no mezcles la URL del túnel y localhost en una sola variable.
+
+El código ahora usa `GOOGLE_REDIRECT_URI` explícita si está configurada y `ProxyFix` para interpretar `X-Forwarded-Proto`/`Host`.

@@ -24,8 +24,13 @@
         <input class="form-control" name="apellidos" required maxlength="100">
       </div>
       <div class="col-md-6">
-        <label class="form-label">Correo</label>
-        <input class="form-control" type="email" name="email" required>
+        <label class="form-label">Correo electrónico</label>
+        <div class="input-group"><input class="form-control" type="email" name="email" id="registroEmail" required autocomplete="email"><button class="btn btn-outline-primary" type="button" id="btnEnviarCodigo">Enviar código</button></div>
+        <div class="form-text" id="estadoCorreo" aria-live="polite">Verifica tu correo antes de crear la cuenta.</div>
+      </div>
+      <div class="col-md-6" id="bloqueCodigoCorreo">
+        <label class="form-label">Código de verificación</label>
+        <div class="input-group"><input class="form-control" id="codigoCorreo" inputmode="numeric" maxlength="6" placeholder="6 dígitos" autocomplete="one-time-code"><button class="btn btn-outline-success" type="button" id="btnVerificarCodigo">Verificar</button></div>
       </div>
       <div class="col-md-6">
         <label class="form-label">Teléfono</label>
@@ -49,7 +54,7 @@
       <div id="camposPrestador" class="row g-3 mt-1 d-none">
         <div class="col-12">
           <label class="form-label">Descripción profesional</label>
-          <textarea class="form-control" name="descripcion" id="descripcionPrestador" rows="2" minlength="10"></textarea>
+          <textarea class="form-control" name="descripcion" id="descripcionPrestador" rows="2"></textarea>
         </div>
         <div class="col-md-4">
           <label class="form-label">Años de experiencia</label>
@@ -94,43 +99,6 @@
           <input type="hidden" name="longitud" id="registroLongitud">
           <small class="text-secondary">Puedes marcar el punto exacto o completar la ubicación después desde «Mi ubicación».</small>
         </div>
-        <div class="col-12">
-          <label class="form-label">Especialidades que ofreces</label>
-          <div class="row g-2">
-            {% for categoria in categorias %}
-            <div class="col-md-4 col-sm-6">
-              <label class="form-check register-specialty-option">
-                <input class="form-check-input register-category-check" type="checkbox" name="categoria_ids" value="{{ categoria.id }}">
-                <span class="form-check-label">{{ categoria.nombre }}</span>
-              </label>
-            </div>
-            {% endfor %}
-          </div>
-        </div>
-        <div class="col-12">
-          <label class="form-label">Servicios específicos que realizas <span class="text-secondary fw-normal">(opcional)</span></label>
-          <div class="register-services-grid">
-            {% for categoria in categorias %}
-              {% set servicios_categoria = servicios|selectattr('categoria_id', 'equalto', categoria.id)|list %}
-              {% if servicios_categoria %}
-              <section class="register-service-group" data-service-category="{{ categoria.id }}">
-                <strong>{{ categoria.nombre }}</strong>
-                <div class="row g-2 mt-1">
-                  {% for servicio in servicios_categoria %}
-                  <div class="col-md-6">
-                    <label class="form-check">
-                      <input class="form-check-input" type="checkbox" name="servicio_ids" value="{{ servicio.id }}" data-service-category-id="{{ categoria.id }}">
-                      <span class="form-check-label">{{ servicio.nombre }}</span>
-                    </label>
-                  </div>
-                  {% endfor %}
-                </div>
-              </section>
-              {% endif %}
-            {% endfor %}
-          </div>
-          <div class="form-text">Primero marca tus especialidades para habilitar los servicios correspondientes.</div>
-        </div>
       </div>
     </div>
     <button class="btn btn-primary w-100 mt-4">Crear cuenta</button>
@@ -163,28 +131,63 @@
   function actualizar() {
     const esPrestador = tipo.value === "PRESTADOR";
     campos.classList.toggle("d-none", !esPrestador);
-    document.getElementById("descripcionPrestador").required = esPrestador;
+    document.getElementById("descripcionPrestador").required = false;
     google.href = "{{ url_for('auth.google_login') }}?rol=" + encodeURIComponent(tipo.value);
     if (esPrestador && mapaRegistro) setTimeout(() => mapaRegistro.invalidateSize(), 150);
   }
 
   tipo.addEventListener("change", actualizar);
   actualizar();
-  const categoryChecks = [...document.querySelectorAll('.register-category-check')];
-  const serviceChecks = [...document.querySelectorAll('[data-service-category-id]')];
-  function syncServices() {
-    const selected = new Set(categoryChecks.filter(x => x.checked).map(x => x.value));
-    document.querySelectorAll('[data-service-category]').forEach(group => {
-      const enabled = selected.has(group.dataset.serviceCategory);
-      group.classList.toggle('is-disabled', !enabled);
-      group.querySelectorAll('input[type="checkbox"]').forEach(input => {
-        input.disabled = !enabled;
-        if (!enabled) input.checked = false;
-      });
+  // La selección de especialidades se completa desde Actualizar perfil.
+
+  const emailInput = document.getElementById('registroEmail');
+  const codeInput = document.getElementById('codigoCorreo');
+  const emailStatus = document.getElementById('estadoCorreo');
+  let emailVerified = false;
+  const csrfToken = document.querySelector('#registroForm [name="csrf_token"]').value;
+  async function otpRequest(endpoint, payload) {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json', 'X-CSRFToken':csrfToken, 'X-Requested-With':'XMLHttpRequest'},
+      body: JSON.stringify(payload)
     });
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.message || 'No se pudo verificar el correo.');
+    return data;
   }
-  categoryChecks.forEach(input => input.addEventListener('change', syncServices));
-  syncServices();
+  emailInput.addEventListener('input', () => {
+    emailVerified = false;
+    emailInput.readOnly = false;
+    emailStatus.textContent = 'Verifica nuevamente si cambias el correo.';
+    emailStatus.className = 'form-text text-warning';
+  });
+  document.getElementById('btnEnviarCodigo').addEventListener('click', async () => {
+    if (!emailInput.reportValidity()) return;
+    const button = document.getElementById('btnEnviarCodigo'); button.disabled = true;
+    try {
+      const result = await otpRequest("{{ url_for('auth.enviar_codigo_registro') }}", {email: emailInput.value.trim()});
+      emailStatus.textContent = result.message; emailStatus.className = 'form-text text-success';
+    } catch (error) {
+      emailStatus.textContent = error.message; emailStatus.className = 'form-text text-danger';
+    } finally { button.disabled = false; }
+  });
+  document.getElementById('btnVerificarCodigo').addEventListener('click', async () => {
+    try {
+      const result = await otpRequest("{{ url_for('auth.verificar_codigo_registro') }}", {email: emailInput.value.trim(), codigo: codeInput.value.trim()});
+      emailVerified = true; emailInput.readOnly = true; codeInput.readOnly = true;
+      document.getElementById('btnEnviarCodigo').disabled = true;
+      document.getElementById('btnVerificarCodigo').disabled = true;
+      emailStatus.textContent = result.message; emailStatus.className = 'form-text text-success fw-semibold';
+    } catch (error) {
+      emailVerified = false; emailStatus.textContent = error.message; emailStatus.className = 'form-text text-danger';
+    }
+  });
+  document.getElementById('registroForm').addEventListener('submit', event => {
+    if (!emailVerified) {
+      event.preventDefault(); emailStatus.textContent = 'Primero verifica tu correo con el código enviado.';
+      emailStatus.className = 'form-text text-danger fw-semibold';
+    }
+  });
 
   const mapElement = document.getElementById("mapaRegistroPrestador");
   if (mapElement && window.L) {

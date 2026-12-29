@@ -20,6 +20,27 @@ class Config:
     JSON_SORT_KEYS = False
     DEBUG = env_bool("FLASK_DEBUG", False)
 
+    # Reverse proxy: confiar únicamente en el proxy inmediato configurado por el despliegue.
+    PROXY_FIX_X_FOR = int(os.getenv("PROXY_FIX_X_FOR", "1"))
+    PROXY_FIX_X_PROTO = int(os.getenv("PROXY_FIX_X_PROTO", "1"))
+    PROXY_FIX_X_HOST = int(os.getenv("PROXY_FIX_X_HOST", "1"))
+    PROXY_FIX_X_PORT = int(os.getenv("PROXY_FIX_X_PORT", "1"))
+    PROXY_FIX_X_PREFIX = int(os.getenv("PROXY_FIX_X_PREFIX", "1"))
+    PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
+    GOOGLE_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI", "").strip()
+
+    # SMTP para códigos de verificación de correo.
+    MAIL_SERVER = os.getenv("MAIL_SERVER", "").strip()
+    MAIL_PORT = int(os.getenv("MAIL_PORT", "587"))
+    MAIL_USE_TLS = env_bool("MAIL_USE_TLS", True)
+    MAIL_USERNAME = os.getenv("MAIL_USERNAME", "").strip()
+    MAIL_PASSWORD = os.getenv("MAIL_PASSWORD", "")
+    MAIL_DEFAULT_SENDER = os.getenv("MAIL_DEFAULT_SENDER", os.getenv("MAIL_USERNAME", "")).strip()
+
+    # RENIEC: integrar solo con proveedor autorizado y endpoint/contrato documentado.
+    RENIEC_API_URL = os.getenv("RENIEC_API_URL", "").strip()
+    RENIEC_API_TOKEN = os.getenv("RENIEC_API_TOKEN", "").strip()
+
     # OAuth Google
     GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()
     GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "").strip()

@@ -1,6 +1,7 @@
 import click
 from flask import Flask, redirect, url_for, render_template, request, jsonify, session, send_from_directory
 from flask_login import current_user
+from werkzeug.middleware.proxy_fix import ProxyFix
 from flask_wtf.csrf import CSRFError
 from app.config import Config
 from app.extensions.database import db, migrate
@@ -12,6 +13,18 @@ from app.extensions.oauth import init_oauth
 def create_app(config_class=Config):
     app = Flask(__name__)
     app.config.from_object(config_class)
+    # Hace que url_for(_external=True) respete HTTPS/host del proxy inverso.
+    # Los valores X_* deben reflejar exactamente la topología del despliegue.
+    app.wsgi_app = ProxyFix(
+        app.wsgi_app,
+        x_for=app.config.get("PROXY_FIX_X_FOR", 1),
+        x_proto=app.config.get("PROXY_FIX_X_PROTO", 1),
+        x_host=app.config.get("PROXY_FIX_X_HOST", 1),
+        x_port=app.config.get("PROXY_FIX_X_PORT", 1),
+        x_prefix=app.config.get("PROXY_FIX_X_PREFIX", 1),
+    )
+    if app.config.get("PREFERRED_URL_SCHEME") is None:
+        app.config["PREFERRED_URL_SCHEME"] = "https" if app.config.get("SESSION_COOKIE_SECURE") else "http"
 
     db.init_app(app)
     migrate.init_app(app, db)

@@ -118,7 +118,7 @@
         <h6 class="fw-semibold">{% if current_user.has_role('PRESTADOR') %}Completar perfil de prestador{% else %}Activar modo prestador{% endif %}</h6>
         <input type="hidden" name="rol" value="PRESTADOR">
         <div class="row g-3">
-          <div class="col-12"><label class="form-label">Descripción profesional</label><textarea class="form-control" name="descripcion" rows="3" required minlength="10" placeholder="Describe los servicios que realizas"></textarea></div>
+          <div class="col-12"><label class="form-label">Descripción profesional</label><textarea class="form-control" name="descripcion" rows="3" placeholder="Describe los servicios que realizas"></textarea></div>
           <div class="col-md-4"><label class="form-label">Años de experiencia</label><input class="form-control" type="number" name="experiencia_anios" min="0" max="60" value="0"></div>
           <div class="col-md-4"><label class="form-label">Departamento</label><input class="form-control" name="departamento" id="rolDepartamento" value="Ayacucho" required></div>
           <div class="col-md-4"><label class="form-label">Provincia</label><input class="form-control" name="provincia" id="rolProvincia" value="Huamanga" required></div>
@@ -127,16 +127,6 @@
           <div class="col-md-6 d-flex align-items-end"><button type="button" class="btn btn-outline-primary location-icon-button" id="btnUbicacionRol" aria-label="Usar mi ubicación actual" data-bs-toggle="tooltip" title="Usar mi ubicación actual"><i class="bi bi-crosshair"></i></button></div>
           <input type="hidden" name="latitud" id="rolLatitud"><input type="hidden" name="longitud" id="rolLongitud">
           <div class="col-md-4"><label class="form-label">Radio de atención (km)</label><input class="form-control" type="number" name="radio_atencion_km" min="0.5" max="500" step="0.5" value="10" required></div>
-          <div class="col-12"><label class="form-label">Especialidades</label><div class="row g-2">
-            {% for categoria in categorias %}
-            <div class="col-md-4 col-sm-6">
-              <label class="form-check">
-                <input class="form-check-input" type="checkbox" name="categoria_ids" value="{{ categoria.id }}" {% if loop.first %}required{% endif %}>
-                <span class="form-check-label">{{ categoria.nombre }}</span>
-              </label>
-            </div>
-            {% endfor %}
-          </div></div>
         </div>
         <button class="btn btn-primary mt-3" type="submit">Crear perfil de prestador</button>
       </form>

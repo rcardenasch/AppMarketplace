@@ -3,7 +3,9 @@ from flask import (
     current_app, session,
 )
 from flask_login import login_user, logout_user, login_required, current_user
-from datetime import datetime
+from datetime import datetime, timedelta
+import hashlib, hmac, secrets, smtplib
+from email.message import EmailMessage
 from sqlalchemy import func
 
 from app.models import Categoria, IdentidadOAuth, Usuario, PerfilProfesional, PerfilServicio, Servicio
@@ -23,6 +25,17 @@ def _home_for(user):
     if rol_activo == "PRESTADOR" and user.has_role("PRESTADOR"):
         return url_for("prestadores.mi_perfil")
     return url_for("demandas.nueva_demanda")
+
+
+def _google_callback_uri():
+    configured = (current_app.config.get("GOOGLE_REDIRECT_URI") or "").strip()
+    if configured:
+        return configured
+    public_base = (current_app.config.get("PUBLIC_BASE_URL") or "").strip().rstrip("/")
+    callback_path = url_for("auth.google_callback")
+    if public_base:
+        return public_base + callback_path
+    return url_for("auth.google_callback", _external=True)
 
 
 def _google_client():
@@ -95,11 +108,15 @@ def registro():
             "latitud": request.form.get("latitud", ""),
             "longitud": request.form.get("longitud", ""),
             "radio_atencion_km": request.form.get("radio_atencion_km", "10"),
-            "categoria_ids": request.form.getlist("categoria_ids", type=int),
-            "servicio_ids": request.form.getlist("servicio_ids", type=int),
         }
+        email_verificado = session.get("registro_email_verificado")
+        if not email_verificado or email_verificado != datos["email"].strip().lower():
+            flash("Verifica tu correo con el código enviado antes de crear la cuenta.", "warning")
+            return redirect(url_for("auth.registro", rol=datos["rol"]))
         try:
             usuario = AuthService.registrar(datos)
+            session.pop("registro_email_verificado", None)
+            session.pop("registro_otp", None)
             session["rol_activo"] = usuario.rol
             flash("Cuenta creada correctamente. Ya puedes iniciar sesión.", "success")
             return redirect(url_for("auth.login", next=request.args.get("next", "")))
@@ -115,6 +132,81 @@ def registro():
     return render_template("auth/registro.html", categorias=categorias, servicios=servicios, rol_inicial=rol_inicial)
 
 
+def _enviar_codigo_correo(destinatario, codigo):
+    cfg = current_app.config
+    if not all((cfg.get("MAIL_SERVER"), cfg.get("MAIL_DEFAULT_SENDER"))):
+        raise RuntimeError("El servicio de correo no está configurado. Completa MAIL_SERVER y MAIL_DEFAULT_SENDER en el entorno.")
+    mensaje = EmailMessage()
+    mensaje["Subject"] = "Código de verificación de Chamba"
+    mensaje["From"] = cfg["MAIL_DEFAULT_SENDER"]
+    mensaje["To"] = destinatario
+    mensaje.set_content(
+        "Tu código de verificación de Chamba es: {}\n\n"
+        "Vence en 10 minutos. Si no solicitaste este código, ignora este mensaje.".format(codigo)
+    )
+    with smtplib.SMTP(cfg["MAIL_SERVER"], cfg.get("MAIL_PORT", 587), timeout=15) as servidor:
+        if cfg.get("MAIL_USE_TLS", True):
+            servidor.starttls()
+        if cfg.get("MAIL_USERNAME"):
+            servidor.login(cfg["MAIL_USERNAME"], cfg.get("MAIL_PASSWORD", ""))
+        servidor.send_message(mensaje)
+
+
+@auth_bp.post("/registro/enviar-codigo")
+def enviar_codigo_registro():
+    payload = request.get_json(silent=True) or request.form
+    email = str(payload.get("email") or "").strip().lower()
+    if "@" not in email or "." not in email.rsplit("@", 1)[-1]:
+        return jsonify(ok=False, message="Ingresa un correo electrónico válido."), 400
+    if Usuario.query.filter_by(email=email).first():
+        return jsonify(ok=False, message="Ese correo ya está registrado. Inicia sesión."), 409
+    otp_anterior = session.get("registro_otp") or {}
+    if otp_anterior.get("email") == email and datetime.utcnow().timestamp() - float(otp_anterior.get("enviado", 0)) < 60:
+        return jsonify(ok=False, message="Espera un minuto antes de solicitar otro código."), 429
+    codigo = "{:06d}".format(secrets.randbelow(1_000_000))
+    try:
+        _enviar_codigo_correo(email, codigo)
+    except Exception as exc:
+        current_app.logger.exception("No se pudo enviar el código de registro")
+        return jsonify(ok=False, message=str(exc) if current_app.debug else "No fue posible enviar el código. Inténtalo más tarde."), 503
+    session["registro_otp"] = {
+        "email": email,
+        "hash": hmac.new(str(current_app.secret_key).encode(), codigo.encode(), hashlib.sha256).hexdigest(),
+        "expira": (datetime.utcnow() + timedelta(minutes=10)).timestamp(),
+        "enviado": datetime.utcnow().timestamp(),
+        "intentos": 0,
+    }
+    session.pop("registro_email_verificado", None)
+    session.modified = True
+    return jsonify(ok=True, message="Te enviamos un código de 6 dígitos. Revisa tu bandeja de entrada y spam.")
+
+
+@auth_bp.post("/registro/verificar-codigo")
+def verificar_codigo_registro():
+    payload = request.get_json(silent=True) or request.form
+    email = str(payload.get("email") or "").strip().lower()
+    codigo = str(payload.get("codigo") or "").strip()
+    otp = session.get("registro_otp") or {}
+    if not otp or otp.get("email") != email:
+        return jsonify(ok=False, message="Solicita un nuevo código para este correo."), 400
+    if datetime.utcnow().timestamp() > float(otp.get("expira", 0)):
+        session.pop("registro_otp", None)
+        return jsonify(ok=False, message="El código venció. Solicita uno nuevo."), 400
+    otp["intentos"] = int(otp.get("intentos", 0)) + 1
+    if otp["intentos"] > 5:
+        session.pop("registro_otp", None)
+        return jsonify(ok=False, message="Superaste los intentos permitidos. Solicita otro código."), 429
+    esperado = otp.get("hash", "")
+    recibido = hmac.new(str(current_app.secret_key).encode(), codigo.encode(), hashlib.sha256).hexdigest()
+    if len(codigo) != 6 or not hmac.compare_digest(esperado, recibido):
+        session["registro_otp"] = otp
+        return jsonify(ok=False, message="El código ingresado no es correcto."), 400
+    session["registro_email_verificado"] = email
+    session.pop("registro_otp", None)
+    session.modified = True
+    return jsonify(ok=True, message="Correo verificado correctamente. Ya puedes crear tu cuenta.")
+
+
 @auth_bp.get("/google")
 def google_login():
     google = _google_client()
@@ -123,7 +215,7 @@ def google_login():
     rol = (request.args.get("rol") or "CLIENTE").upper()
     session["google_rol"] = rol if rol in AuthService.ROLES_PUBLICOS else "CLIENTE"
     session["google_action"] = "login"
-    return google.authorize_redirect(url_for("auth.google_callback", _external=True))
+    return google.authorize_redirect(_google_callback_uri())
 
 
 @auth_bp.get("/google/link")
@@ -133,7 +225,7 @@ def google_link():
     if google is None:
         return redirect(_home_for(current_user))
     session["google_action"] = "link"
-    return google.authorize_redirect(url_for("auth.google_callback", _external=True))
+    return google.authorize_redirect(_google_callback_uri())
 
 
 @auth_bp.get("/google/callback")
@@ -218,8 +310,6 @@ def gestionar_roles():
             "latitud": request.form.get("latitud", ""),
             "longitud": request.form.get("longitud", ""),
             "radio_atencion_km": request.form.get("radio_atencion_km", "10"),
-            "categoria_ids": request.form.getlist("categoria_ids", type=int),
-            "servicio_ids": request.form.getlist("servicio_ids", type=int),
         }
         try:
             AuthService.agregar_rol(current_user, rol, datos)

@@ -18,13 +18,15 @@
 
   <form id="form-demanda" novalidate>
     <input type="hidden" id="csrf-token-demanda" value="{{ csrf_token() }}">
+    <input type="hidden" id="prestador-seleccionado" value="{{ prestador_inicial or '' }}">
+    {% if prestador_inicial %}<div class="alert alert-info"><i class="bi bi-person-check me-2"></i>Has elegido un prestador. Completa tu solicitud para enviarle la oportunidad directamente.</div>{% endif %}
     <div class="card border-0 shadow-sm">
       <div class="card-body p-3 p-md-4 p-lg-5">
         <!-- PASO 1: CATEGORÍAS EN TARJETAS. NO SE UTILIZA SELECT -->
         <section class="wizard-panel active" data-panel="1">
           <textarea class="form-control form-control-lg mb-2" id="necesidad-rapida" rows="3" maxlength="1000" placeholder="Ej. Necesito reparar una fuga de agua en el baño de mi casa..."></textarea>
           <div id="clasificacion-feedback" class="small mb-3 text-secondary" aria-live="polite"></div>
-          <div class="category-banner-wrap mb-3 d-none" aria-label="Categorías">
+          <div class="category-banner-wrap mb-3 d-none" id="categoryBannerWrap" aria-label="Categorías">
             <div class="category-banner-viewport" id="categoryBannerViewport">
               <div class="category-banner-track" id="categoryBannerTrack">
                 {% for categoria in categorias %}
@@ -38,7 +40,7 @@
             </div>
             {% if categorias|length > 1 %}<div class="category-banner-controls"><button type="button" id="categoryBannerPrev" aria-label="Categoría anterior"><i class="bi bi-chevron-left"></i></button><div id="categoryBannerDots" class="category-banner-dots">{% for categoria in categorias %}<button type="button" data-banner-dot="{{ loop.index0 }}" aria-label="Mostrar {{ categoria.nombre }}" class="{{ 'active' if loop.first else '' }}"></button>{% endfor %}</div><button type="button" id="categoryBannerNext" aria-label="Categoría siguiente"><i class="bi bi-chevron-right"></i></button></div>{% endif %}
           </div>
-          <div class="d-flex justify-content-between align-items-center mb-2"><strong class="small">¿No identificamos tu necesidad?</strong><button type="button" class="btn btn-sm btn-link text-decoration-none" id="toggle-categorias" aria-expanded="false">Elegir categoría</button></div>
+          <div class="d-flex justify-content-between align-items-center mb-2 d-none" id="manualCategoryPrompt"><strong class="small">¿No identificamos tu necesidad?</strong><button type="button" class="btn btn-sm btn-link text-decoration-none" id="toggle-categorias" aria-expanded="false">Elegir categoría</button></div>
           <div class="panel-card row g-3 d-none" id="wizardCategoryCards">
             {% for categoria in categorias %}
               <div class="col-6 col-md-3 category-grid-item {{ 'd-none' if loop.index > 8 else '' }}" data-category-index="{{ loop.index }}">
@@ -51,7 +53,7 @@
               </div>
             {% else %}<div class="col-12"><div class="alert alert-warning mb-0">No hay categorías activas disponibles.</div></div>{% endfor %}
           </div>
-          {% if categorias|length > 8 %}<div class="text-center mt-2 d-none" id="categoryMoreWrap"><button type="button" class="btn btn-sm btn-outline-primary" id="btn-category-more">Mostrar más</button></div>{% endif %}
+          {% if categorias|length > 8 %}<div class="text-center mt-2 d-none" id="categoryMoreWrap"><button type="button" class="btn btn-sm btn-outline-primary" id="btn-category-more" aria-label="Mostrar más categorías" title="Mostrar más categorías"><i class="bi bi-chevron-down"></i></button></div>{% endif %}
           <div class="invalid-feedback d-block d-none mt-2" id="categoria-error">Selecciona una categoría para continuar.</div>
           <div class="wizard-hint mt-4"><i class="bi bi-lightbulb me-2"></i>En el siguiente paso aparecerán únicamente los servicios de la categoría elegida.</div>
         </section>
@@ -203,24 +205,26 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!radio) return;
     radio.checked = true;
     radio.dispatchEvent(new Event('change', {bubbles:true}));
+    renderServices(radio);
+    $('manualCategoryPrompt').classList.add('d-none');
     const idx = bannerSlides.findIndex(slide => slide.dataset.categorySelect === String(id));
     if (idx >= 0) showBanner(idx);
     $('clasificacion-feedback').innerHTML = `<span class="text-success"><i class="bi bi-check-circle-fill me-1"></i>Categoría seleccionada: <strong>${escapeHtml(radio.labels?.[0]?.querySelector('strong')?.textContent || '')}</strong></span>`;
     actualizarBotonesWizard();
   }
+  const initialCategory = {{ (categoria_inicial or '')|tojson }};
+  if (initialCategory) { selectCategory(initialCategory); $('necesidad-rapida').focus(); }
   $('toggle-categorias')?.addEventListener('click', () => {
-    const grid = $('wizardCategoryCards');
-    const opening = grid.classList.contains('d-none');
-    grid.classList.toggle('d-none', !opening);
-    $('toggle-categorias').textContent = opening ? 'Ocultar categorías' : 'Elegir manualmente';
+    const opening = $('categoryBannerWrap').classList.contains('d-none');
+    $('categoryBannerWrap').classList.toggle('d-none', !opening);
+    $('toggle-categorias').textContent = opening ? 'Ocultar categorías' : 'Elegir categoría';
     $('toggle-categorias').setAttribute('aria-expanded', String(opening));
-    $('categoryMoreWrap')?.classList.toggle('d-none', !opening || categoryRadios.length <= 8);
-    if (!opening) { categoryExpanded = false; document.querySelectorAll('[data-category-index]').forEach(el => el.classList.toggle('d-none', Number(el.dataset.categoryIndex) > 8)); $('btn-category-more').textContent = 'Mostrar más'; }
+    if (opening) { stopBanner(); startBanner(); }
   });
   $('btn-category-more')?.addEventListener('click', () => {
     categoryExpanded = !categoryExpanded;
     document.querySelectorAll('[data-category-index]').forEach(el => el.classList.toggle('d-none', !categoryExpanded && Number(el.dataset.categoryIndex) > 8));
-    $('btn-category-more').textContent = categoryExpanded ? 'Mostrar menos' : 'Mostrar más';
+    $('btn-category-more').innerHTML = categoryExpanded ? '<i class="bi bi-chevron-up"></i>' : '<i class="bi bi-chevron-down"></i>'; $('btn-category-more').setAttribute('aria-label', categoryExpanded ? 'Mostrar menos categorías' : 'Mostrar más categorías');
   });
   const manualLocation = $('location-manual-fields');
   const currentLocationSummary = $('location-current-summary');
@@ -236,15 +240,14 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('input[name="categoria_id"]').forEach(x => x.checked = false);
     serviceContainer.replaceChildren();
     $('wizardCategoryCards').classList.add('d-none');
+    $('manualCategoryPrompt').classList.add('d-none');
+    $('categoryBannerWrap').classList.add('d-none');
     $('toggle-categorias').textContent = 'Elegir categoría';
     $('toggle-categorias').setAttribute('aria-expanded', 'false');
     $('categoryMoreWrap')?.classList.add('d-none');
     categoryExpanded = false;
     document.querySelectorAll('[data-category-index]').forEach(el => el.classList.toggle('d-none', Number(el.dataset.categoryIndex) > 8));
-    $('btn-category-more') && ($('btn-category-more').textContent = 'Mostrar más');
-    $('toggle-categorias').textContent = 'Ocultar categorías';
-    $('toggle-categorias').setAttribute('aria-expanded', 'true');
-    $('categoryMoreWrap')?.classList.remove('d-none');
+    $('btn-category-more') && ($('btn-category-more').innerHTML = '<i class="bi bi-chevron-down"></i>');
   }
   needInput?.addEventListener('input', () => {
     const texto = needInput.value.trim();
@@ -263,7 +266,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (requestId !== classifyRequest) return;
         if (!data.sugerencia) {
           $('clasificacion-feedback').textContent = 'No encontramos una coincidencia automática. Puedes elegir la categoría manualmente.';
-          $('wizardCategoryCards').classList.remove('d-none');
+          $('manualCategoryPrompt').classList.remove('d-none'); $('categoryBannerWrap').classList.remove('d-none');
           return;
         }
         const suggestion = data.sugerencia;
@@ -272,7 +275,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (suggestion.servicio_id) { const service = document.querySelector(`input[name="servicio_id"][value="${suggestion.servicio_id}"]`); if (service) service.checked = true; }
         actualizarBotonesWizard();
         $('clasificacion-feedback').innerHTML = `<span class="text-success"><i class="bi bi-check-circle-fill me-1"></i>Sugerencia: <strong>${escapeHtml(suggestion.categoria)}</strong>${suggestion.servicio ? ' · ' + escapeHtml(suggestion.servicio) : ''}</span>`;
-      } catch (error) { $('clasificacion-feedback').textContent = 'No fue posible sugerir una categoría. Puedes elegirla manualmente.'; }
+      } catch (error) { $('clasificacion-feedback').textContent = 'No fue posible sugerir una categoría. Puedes elegirla manualmente.'; $('manualCategoryPrompt').classList.remove('d-none'); $('categoryBannerWrap').classList.remove('d-none'); }
     }, 450);
   });
   function escapeHtml(value) { return String(value || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -392,6 +395,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const textoValido = val('necesidad-rapida').length >= 12;
       const chosen = selectedCategory();
       $('categoria-error').classList.toggle('d-none', !!chosen);
+      $('categoryBannerWrap').classList.toggle('field-invalid', !chosen);
+      $('necesidad-rapida').classList.toggle('is-invalid', !textoValido);
       return textoValido && !!chosen;
     }
     if (currentStep === 2) {
@@ -418,6 +423,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const el = $(id), ok = el.value.trim().length >= 2;
         el.classList.toggle('is-invalid', !ok); if (!ok) valid = false;
       });
+      $('location-manual-fields').classList.toggle('field-invalid', !valid);
       return valid;
     }
     return true;
@@ -525,7 +531,8 @@ document.addEventListener('DOMContentLoaded', () => {
       ciudad: val('ciudad'), distrito: val('distrito'),
       direccion: val('direccion') || null, referencia: val('referencia') || null,
       latitud: val('latitud') ? Number(val('latitud')) : null,
-      longitud: val('longitud') ? Number(val('longitud')) : null
+      longitud: val('longitud') ? Number(val('longitud')) : null,
+      prestador_id: val('prestador-seleccionado') ? Number(val('prestador-seleccionado')) : null
     };
 
     btnSubmit.disabled = true;
@@ -560,6 +567,6 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 <style>
-.wizard-stepper{display:flex;align-items:center;gap:8px}.wizard-step{display:flex;align-items:center;gap:8px;color:#8993a3;white-space:nowrap}.wizard-step-number{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#eef1f5;font-weight:700}.wizard-step.active,.wizard-step.done{color:#0d6efd;font-weight:600}.wizard-step.active .wizard-step-number{background:#0d6efd;color:#fff}.wizard-step.done .wizard-step-number{background:#e8f1ff;color:#0d6efd}.wizard-step-line{height:2px;background:#e9edf2;flex:1;min-width:10px}.wizard-panel{display:none;min-height:300px}.wizard-panel.active{display:block;animation:fadeIn .2s ease}@keyframes fadeIn{from{opacity:.4;transform:translateY(5px)}to{opacity:1;transform:none}}.choice-card{position:relative;display:flex;flex-direction:column;gap:8px;border:1.5px solid #e3e8ef;border-radius:14px;padding:18px;cursor:pointer;transition:.18s;background:#fff;min-height:145px}.choice-card:hover{border-color:#86b7fe;box-shadow:0 4px 16px #0d6efd12}.category-radio:checked+.choice-card,.service-radio:checked+.choice-card{border-color:#0d6efd;background:#f4f8ff;box-shadow:0 0 0 2px #0d6efd18}.choice-icon{font-size:1.6rem;color:#0d6efd}.choice-check{position:absolute;right:16px;top:16px;color:#0d6efd;opacity:0}.category-radio:checked+.choice-card .choice-check,.service-radio:checked+.choice-card .choice-check{opacity:1}.wizard-hint{background:#f4f7fb;border-radius:10px;padding:14px;color:#526174;font-size:.9rem}#mapa-demanda-wizard{height:320px;z-index:1}.review-card{border:1px solid #e9edf2;border-radius:12px;padding:8px 18px}.review-row{display:flex;justify-content:space-between;gap:20px;padding:13px 0;border-bottom:1px solid #edf0f3}.review-row:last-child{border:0}.review-row>span{color:#697586;flex:0 0 30%}.review-row>strong{font-weight:600;overflow-wrap:anywhere;white-space:pre-wrap}@media(max-width:576px){.wizard-step{flex-direction:column;gap:3px;font-size:.72rem;flex:1}.wizard-step-number{width:30px;height:30px}.wizard-step-line{margin-top:-18px}.review-row{display:block}.review-row>span{display:block;margin-bottom:4px}}
+.wizard-stepper{display:flex;align-items:center;gap:8px}.wizard-step{display:flex;align-items:center;gap:8px;color:#8993a3;white-space:nowrap}.wizard-step-number{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#eef1f5;font-weight:700}.wizard-step.active,.wizard-step.done{color:#0d6efd;font-weight:600}.wizard-step.active .wizard-step-number{background:#0d6efd;color:#fff}.wizard-step.done .wizard-step-number{background:#e8f1ff;color:#0d6efd}.wizard-step-line{height:2px;background:#e9edf2;flex:1;min-width:10px}.wizard-panel{display:none;min-height:300px}.wizard-panel.active{display:block;animation:fadeIn .2s ease}@keyframes fadeIn{from{opacity:.4;transform:translateY(5px)}to{opacity:1;transform:none}}.choice-card{position:relative;display:flex;flex-direction:column;gap:8px;border:1.5px solid #e3e8ef;border-radius:14px;padding:18px;cursor:pointer;transition:.18s;background:#fff;min-height:145px}.choice-card:hover{border-color:#86b7fe;box-shadow:0 4px 16px #0d6efd12}.category-radio:checked+.choice-card,.service-radio:checked+.choice-card{border-color:#0d6efd;background:#f4f8ff;box-shadow:0 0 0 2px #0d6efd18}.choice-icon{font-size:1.6rem;color:#0d6efd}.choice-check{position:absolute;right:16px;top:16px;color:#0d6efd;opacity:0}.category-radio:checked+.choice-card .choice-check,.service-radio:checked+.choice-card .choice-check{opacity:1}.field-invalid{border:1px solid #dc3545!important;border-radius:12px;padding:10px}.field-invalid .choice-card,.field-invalid .category-banner{border-color:#dc3545}.form-control.is-invalid{border-width:2px}.wizard-hint{background:#f4f7fb;border-radius:10px;padding:14px;color:#526174;font-size:.9rem}#mapa-demanda-wizard{height:320px;z-index:1}.review-card{border:1px solid #e9edf2;border-radius:12px;padding:8px 18px}.review-row{display:flex;justify-content:space-between;gap:20px;padding:13px 0;border-bottom:1px solid #edf0f3}.review-row:last-child{border:0}.review-row>span{color:#697586;flex:0 0 30%}.review-row>strong{font-weight:600;overflow-wrap:anywhere;white-space:pre-wrap}@media(max-width:576px){.wizard-step{flex-direction:column;gap:3px;font-size:.72rem;flex:1}.wizard-step-number{width:30px;height:30px}.wizard-step-line{margin-top:-18px}.review-row{display:block}.review-row>span{display:block;margin-bottom:4px}}
 </style>
 {% endblock %}

@@ -154,8 +154,15 @@ document.addEventListener('DOMContentLoaded', () => {
         const badge=document.createElement('span'); badge.className='badge text-bg-primary-subtle text-primary'; badge.textContent=label; services.append(badge);
       });
       const rating=document.createElement('div'); rating.className='small text-secondary mt-2'; rating.textContent=`★ ${provider.puntuacion.toFixed(1)} · Atiende hasta ${provider.radio_atencion_km} km`;
-      body.append(head,zone,desc,services,rating); card.append(body);
-      card.addEventListener('click',()=>map.setView([provider.latitud,provider.longitud],16));
+      const actions=document.createElement('div'); actions.className='d-flex justify-content-end mt-3';
+      const hire=document.createElement('a'); hire.className='btn btn-primary btn-sm'; hire.textContent='Contratar';
+      const chosenCategory=document.getElementById('filtro-categoria').value || (provider.categorias[0]?.id || '');
+      const hireUrl=new URL("{{ url_for('demandas.nueva_demanda') }}", window.location.origin);
+      hireUrl.searchParams.set('prestador_id', provider.perfil_id);
+      if(chosenCategory) hireUrl.searchParams.set('categoria_id', chosenCategory);
+      hire.href=hireUrl.toString();
+      actions.append(hire); body.append(head,zone,desc,services,rating,actions); card.append(body);
+      card.addEventListener('click',event=>{ if(event.target.closest('a')) return; map.setView([provider.latitud,provider.longitud],16); });
       list.append(card);
     });
   }
